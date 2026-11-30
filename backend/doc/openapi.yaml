@@ -585,7 +585,7 @@ paths:
       tags:
       - Instituição
       summary: Adiciona uma nova instituição
-      description: Endpoint para enviar os dados de uma instituição a ser cadastrada
+      description: Endpoint para enviar os dados de uma instituição a ser cadastrada. O campo horarios é obrigatório.
       security: []
       requestBody:
         description: JSON contendo os dados de uma instituição
@@ -645,7 +645,7 @@ paths:
           type: integer
           format: int64
       requestBody:
-        description: Dados para atualizar uma instituição
+        description: Dados para atualizar uma instituição. O campo horarios é opcional; se omitido, os horários atuais são preservados.
         required: true
         content:
           application/json:
@@ -1489,7 +1489,7 @@ paths:
       parameters:
       - name: id_instituicao
         in: query
-        description: Filtra os horários pela instituição
+        description: Filtra os horários pela instituição informada; se omitido, usa a instituição do token
         required: false
         schema:
           type: integer
@@ -1814,6 +1814,39 @@ paths:
           description: ID ou data inválida
         '415':
           description: Invalid Content-Type
+        '500':
+          description: Error Internal Server (Controller / Model)
+  /v1/materna/documento/doadora/me:
+    get:
+      tags:
+      - Documento da Doadora
+      summary: Lista os documentos da doadora autenticada
+      description: Usa o ID da doadora presente no token JWT.
+      responses:
+        '200':
+          description: Documentos da doadora listados com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: boolean
+                    example: true
+                  status_code:
+                    type: integer
+                    example: 200
+                  count:
+                    type: integer
+                    example: 1
+                  response:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DocumentoDoadora'
+        '400':
+          description: ID da doadora no token inválido
+        '404':
+          description: Nenhum documento encontrado para a doadora
         '500':
           description: Error Internal Server (Controller / Model)
   /v1/materna/documento/{id_jornada_doacao}:
@@ -2739,7 +2772,6 @@ components:
       - senha
       - cnpj
       - id_coleta
-      - horarios
       properties:
         id:
           type: integer
@@ -3346,6 +3378,12 @@ components:
         id_doadora:
           type: integer
           example: 1
+        id_status_documento:
+          type: integer
+          example: 1
+        status:
+          type: string
+          example: Pendente
         id_etapa:
           type: integer
           example: 2

@@ -42,7 +42,7 @@ router.get('/instituicao/me', async function(request, response) {
 
 router.get('/instituicao/:id', async function(request, response) {
 
-    let idInstituicao = request.instituicao
+    let idInstituicao = request.params.id
     let result = await controllerHorario.buscarHorarioPorInstituicao(idInstituicao)
 
     response.status(result.status_code)
@@ -54,7 +54,7 @@ router.get('/agenda', async function(request, response) {
 
     let result = await controllerHorario.listarHorariosAgenda({
         ...request.query,
-        id_instituicao: request.instituicao
+        id_instituicao: request.query.id_instituicao ?? request.instituicao
     })
 
     response.status(result.status_code)

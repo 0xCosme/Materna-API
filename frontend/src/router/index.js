@@ -1,8 +1,14 @@
 import LayoutPrincipal from '@/layout/LayoutPrincipal.vue'
 import Agenda from '@/views/Agenda.vue'
+import CadastroInstitucional from '@/views/CadastroInstitucional.vue'
+import CadastroInstitucional02 from '@/views/CadastroInstitucional02.vue'
+import CadastroInstitucional03 from '@/views/CadastroInstitucional03.vue'
+
 import Campanha from '@/views/Campanha.vue'
+import CredenciaisFinalizadas from '@/views/CredenciaisFinalizadas.vue'
 import Dashboard from '@/views/Dashboard.vue'
 import Doadora from '@/views/Doadora.vue'
+import PerfilDoadora from '@/views/PerfilDoadora.vue'
 import Instituicao from '@/views/Instituicao.vue'
 
 import Jornada from '@/views/Jornada.vue'
@@ -14,12 +20,12 @@ import { createRouter, createWebHistory } from 'vue-router'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [{
-    path: '/',
-    component: LayoutPrincipal,
-    children: [
+      path: '/',
+      component: LayoutPrincipal,
+      children: [
       {
       path: '',
-      redirect: '/dashboard',
+      redirect: '/cadastro/instituicao',
     },
     {
       path: 'dashboard',
@@ -46,7 +52,16 @@ const router = createRouter({
       path: 'doadora',
       component: Doadora,
       meta:{
-        titulo: "Doadora"
+        titulo: "Doadoras",
+        exibeBusca: true
+      }
+    },
+    {
+      path: 'doadora/:id',
+      component: PerfilDoadora,
+      meta:{
+        exibeBusca: true,
+        exibeVoltarDoadoras: true
       }
     },
     {
@@ -63,9 +78,30 @@ const router = createRouter({
         titulo: "Instituição"
       }
     },
-  
   ]
-  }],
+  },
+      {
+      path: '/cadastro/instituicao',
+      component: CadastroInstitucional
+    },
+    {
+      path: '/cadastro/responsavel',
+      component: CadastroInstitucional02
+    },
+    {
+       path: '/cadastro/endereco',
+      component: CadastroInstitucional03
+    },
+    {
+       path: '/cadastro/finalizado',
+      component: CredenciaisFinalizadas
+    },
+    {
+       path: '/login',
+      component: Login
+    }
+
+  ],
 })
 
 export default router

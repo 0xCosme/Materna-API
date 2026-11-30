@@ -76,6 +76,24 @@ const insertInstituicao = async function (instituicao) {
 const updateInstituicao = async function (id, instituicao) {
 
     try {
+        let horarios
+        if (Array.isArray(instituicao.horarios)) {
+            horarios = instituicao.horarios.flatMap(h => [h.dia, h.abre, h.fecha])
+        } else {
+            const [horariosAtuais] = await knexConection.raw(
+                `SELECT dia, hora_inicio, hora_fim
+                 FROM tbl_horario_funcionamento
+                 WHERE id_instituicao = ?
+                 ORDER BY dia`,
+                [id]
+            )
+
+            if (horariosAtuais.length != 7) {
+                throw new Error(`Esperados 7 horários para a instituição ${id}, encontrados ${horariosAtuais.length}`)
+            }
+
+            horarios = horariosAtuais.flatMap(h => [h.dia, h.hora_inicio, h.hora_fim])
+        }
 
         const sql = `
             CALL procatualizarinstituicao(
@@ -111,7 +129,7 @@ const updateInstituicao = async function (id, instituicao) {
             instituicao.longitude,
             instituicao.cidade,
             instituicao.sigla_estado,
-            ...instituicao.horarios.flatMap(h => [h.dia, h.abre, h.fecha])
+            ...horarios
         ]
 
         await knexConection.raw(sql, valores)

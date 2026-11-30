@@ -4,7 +4,7 @@ const coordenadas = require("../../service/coordenadasService.js")
 const bcrypt = require("bcrypt")
 
 
-const validarDados = async function (instituicao, exigirFuncionario = true) {
+const validarDados = async function (instituicao, exigirFuncionario = true, exigirHorarios = true) {
     let customMessage = JSON.parse(JSON.stringify(configMessages))
 
     const regexCnpj = /^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/
@@ -15,6 +15,7 @@ const validarDados = async function (instituicao, exigirFuncionario = true) {
     const regexTelefone = /^\d{10,11}$/
     const regexHora = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/
     const regexSigla = /^[A-Za-z]{2}$/
+    const validarHorarios = exigirHorarios || Boolean(instituicao && instituicao.horarios != null)
 
     if (instituicao == undefined || instituicao == null) {
         customMessage.ERROR_BAD_REQUEST.field = "[INSTITUICAO] INVÁLIDA"
@@ -72,23 +73,23 @@ const validarDados = async function (instituicao, exigirFuncionario = true) {
         customMessage.ERROR_BAD_REQUEST.field = "[COMPLEMENTO] INVÁLIDO"
         return customMessage.ERROR_BAD_REQUEST
 
-    } else if (!Array.isArray(instituicao.horarios) || instituicao.horarios.length != 7) {
+    } else if (validarHorarios && (!Array.isArray(instituicao.horarios) || instituicao.horarios.length != 7)) {
         customMessage.ERROR_BAD_REQUEST.field = "[HORARIOS] INVÁLIDO (envie os 7 dias)"
         return customMessage.ERROR_BAD_REQUEST
 
-    } else if (!instituicao.horarios.every(h => h != null && Number.isInteger(Number(h.dia)) && Number(h.dia) >= 1 && Number(h.dia) <= 7)) {
+    } else if (validarHorarios && !instituicao.horarios.every(h => h != null && Number.isInteger(Number(h.dia)) && Number(h.dia) >= 1 && Number(h.dia) <= 7)) {
         customMessage.ERROR_BAD_REQUEST.field = "[HORARIOS] DIA INVÁLIDO (1 a 7)"
         return customMessage.ERROR_BAD_REQUEST
 
-    } else if (new Set(instituicao.horarios.map(h => Number(h.dia))).size != instituicao.horarios.length) {
+    } else if (validarHorarios && new Set(instituicao.horarios.map(h => Number(h.dia))).size != instituicao.horarios.length) {
         customMessage.ERROR_BAD_REQUEST.field = "[HORARIOS] DIA REPETIDO"
         return customMessage.ERROR_BAD_REQUEST
 
-    } else if (!instituicao.horarios.every(h => regexHora.test(h.abre) && regexHora.test(h.fecha))) {
+    } else if (validarHorarios && !instituicao.horarios.every(h => regexHora.test(h.abre) && regexHora.test(h.fecha))) {
         customMessage.ERROR_BAD_REQUEST.field = "[HORARIOS] HORA INVÁLIDA (formato HH:MM)"
         return customMessage.ERROR_BAD_REQUEST
 
-    } else if (!instituicao.horarios.every(h => (h.abre.slice(0, 5) == "00:00" && h.fecha.slice(0, 5) == "00:00") || h.abre < h.fecha)) {
+    } else if (validarHorarios && !instituicao.horarios.every(h => (h.abre.slice(0, 5) == "00:00" && h.fecha.slice(0, 5) == "00:00") || h.abre < h.fecha)) {
         customMessage.ERROR_BAD_REQUEST.field = "[HORARIOS] ABERTURA DEVE SER ANTES DO FECHAMENTO"
         return customMessage.ERROR_BAD_REQUEST
 
@@ -217,7 +218,7 @@ const atualizarInstituicao = async function (instituicao, id, contentType) {
             let resultBuscarInstituicao = await buscarInstituicaoById(id)
 
             if (resultBuscarInstituicao.status) {
-                let validar = await validarDados(instituicao, false)
+                let validar = await validarDados(instituicao, false, false)
 
                 if (!validar) {
                     let resultCoordenadas = await coordenadas.definirLatitudeLongitudePorCEP(instituicao.cep)

@@ -1,5 +1,22 @@
 <script setup>
-
+defineProps({
+    agendamentosHoje: {
+        type: Number,
+        default: 0
+    },
+    confirmados: {
+        type: Number,
+        default: 0
+    },
+    pendentes: {
+        type: Number,
+        default: 0
+    },
+    cancelados: {
+        type: Number,
+        default: 0
+    }
+})
 </script>
 
 <template>
@@ -13,7 +30,7 @@
                 >
             </div>
             <div>
-                <h3 class="font-bold text-[24px]">4</h3>
+                <h3 class="font-bold text-[24px]">{{ agendamentosHoje }}</h3>
                 <p class="text-[12px] text-texto-claro">Agendamentos hoje</p>
             </div>
         </div>
@@ -27,7 +44,7 @@
                 >
             </div>
             <div>
-                <h3 class="font-bold text-[24px]">3</h3>
+                <h3 class="font-bold text-[24px]">{{ confirmados }}</h3>
                 <p class="text-[12px] text-texto-claro">Confirmados hoje</p>
             </div>
         </div>
@@ -41,7 +58,7 @@
                 >
             </div>
             <div>
-                <h3 class="font-bold text-[24px]">1</h3>
+                <h3 class="font-bold text-[24px]">{{ pendentes }}</h3>
                 <p class="text-[12px] text-texto-claro">Pendentes hoje</p>
             </div>
         </div>
@@ -55,8 +72,8 @@
                 >
             </div>
             <div>
-                <h3 class="font-bold text-[24px]">1</h3>
-                <p class="text-[12px] text-texto-claro">Cancelados</p>
+                <h3 class="font-bold text-[24px]">{{ cancelados }}</h3>
+                <p class="text-[12px] text-texto-claro">Cancelados hoje</p>
             </div>
         </div>
     </div> 

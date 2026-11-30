@@ -1,27 +1,43 @@
 const Api_Url = import.meta.env.VITE_API_URL
 
-export async function requisicaoApi (endPoint, options = {}){
+export async function requisicaoApi(endPoint, options = {}) {
     try {
-        const resposta = await fetch(`${Api_Url}/${endPoint}`,{
+        const token = localStorage.getItem('token')
+
+        const resposta = await fetch(`${Api_Url}/${endPoint}`, {
             ...options,
-            headers:{
-                ...options.headers,
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                ...options.headers
             }
         })
-        
 
-        
-        if (resposta.status ===204)
-            return null
-        else if(resposta.status === 404) 
-            return null
-        
+        const dados = await resposta.text()
 
-        if(!resposta.ok){
-            throw new Error(`Erro na requisição: ${resposta.status}`)
+        if (!resposta.ok) {
+            console.error('Status:', resposta.status)
+            console.error('Resposta do backend:', dados)
+
+            let corpo = null
+            try {
+                corpo = dados ? JSON.parse(dados) : null
+            } catch {
+                corpo = null
+            }
+
+            const erro = new Error(`Erro na requisição: ${resposta.status}`)
+            erro.status = resposta.status
+            erro.corpo = corpo
+            throw erro
         }
-        
-        return resposta.json()
+
+        if (resposta.status === 204 || !dados) {
+            return null
+        }
+
+        return JSON.parse(dados)
+
     } catch (error) {
         console.error('Erro na requisição da API:', error)
         throw error
