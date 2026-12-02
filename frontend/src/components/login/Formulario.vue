@@ -6,19 +6,21 @@ import { useRouter } from 'vue-router';
 const email = ref('')
 const senha = ref('')
 const erro = ref('')
+const carregando = ref(false)
 const router = useRouter();
 
 const recuperarSenha = ref(false)
-const voltarLogin = ref(false)
 
 async function fazerLogin(){
     erro.value = ''
 
-    if(!email.value.trim() || !senha.value){
-        erro.value = 'Preencha o email e senha'
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()) || !senha.value){
+        erro.value = 'Informe um e-mail válido e a senha.'
         return
     }
 
+    if (carregando.value) return
+    carregando.value = true
     try {
         const resposta = await autenticar({
             email: email.value.trim(),
@@ -32,7 +34,9 @@ async function fazerLogin(){
 
         localStorage.setItem('token', resposta.response.token)
 
-        router.push('/dashboard')
+        router.push(typeof router.currentRoute.value.query.redirect === 'string'
+            ? router.currentRoute.value.query.redirect
+            : '/dashboard')
     } catch (error) {
         console.error(error)
         
@@ -40,6 +44,8 @@ async function fazerLogin(){
             erro.value = 'E-mail ou senha incorretos.'
         else 
             erro.value = 'Erro ao realizar login.'
+    } finally {
+        carregando.value = false
     }
 }
 
@@ -206,7 +212,7 @@ async function fazerLogin(){
 
                                     <div class="justify-between ">
                                     <button 
-                                    @click="voltarLogin = true"
+                                    @click="recuperarSenha = false"
                                     class="text-[12px] w-120 flex justify-center text-[#DE6B72] 
                                     houver:opacity-90 transition mb-3 gap-2 mt-3 ml-9">
                                       <img 
@@ -305,7 +311,7 @@ async function fazerLogin(){
 
                 <!--Esqueci minha senha-->
                 <button 
-                @click="recuperarSenha = true"
+                @click="erro = 'A recuperação de senha institucional ainda não está disponível. Fale com o administrador da plataforma.'"
                 class="text-[12px] w-120 flex justify-end text-[#DE6B72] 
                 houver:opacity-90 transition mb-3"
                 >
@@ -316,10 +322,11 @@ async function fazerLogin(){
                 </div>
                 <button 
                 @click="fazerLogin"
+                :disabled="carregando"
                 class="w-120 h-10 rounded-md bg-[#DE6B72]
-                text-sm font-medium text-white houver:opacity-90 transition"
+                text-sm font-medium text-white houver:opacity-90 transition disabled:cursor-wait disabled:opacity-60"
                 >
-                Entrar
+                {{ carregando ? 'Entrando...' : 'Entrar' }}
                 </button>
 
                 <div class="w-102 flex justify-end">

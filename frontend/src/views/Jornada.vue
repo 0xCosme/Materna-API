@@ -5,15 +5,28 @@ import { listarJornada } from '@/services/jornadaService';
 import { onMounted, ref } from 'vue';
 
 const mostrarCadastroJornada = ref(false)
-
 const jornada = ref([])
-    onMounted(async () => {
-        try {
-            jornada.value = await listarJornada(1)
-        } catch (error) {
-            console.error(error)
-        }
-    })
+const carregando = ref(true)
+const erro = ref('')
+
+async function carregarJornadas() {
+    carregando.value = true
+    erro.value = ''
+    try {
+        jornada.value = await listarJornada()
+    } catch (error) {
+        erro.value = error.message || 'Não foi possível carregar as jornadas.'
+    } finally {
+        carregando.value = false
+    }
+}
+
+async function jornadaSalva() {
+    mostrarCadastroJornada.value = false
+    await carregarJornadas()
+}
+
+onMounted(carregarJornadas)
 
 </script>
 
@@ -37,10 +50,15 @@ const jornada = ref([])
         enter-to-class="opacity-100 translate-y-0">
             <CadastroJornada
             v-if="mostrarCadastroJornada"
-            @fechar="mostrarCadastroJornada = false"/>
+            @fechar="mostrarCadastroJornada = false"
+            @salva="jornadaSalva"/>
         </Transition>
+
+        <p v-if="carregando" class="mt-8 text-center text-sm text-slate-500">Carregando jornadas...</p>
+        <p v-else-if="erro" class="mt-8 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">{{ erro }}</p>
+        <p v-else-if="!jornada.length" class="mt-8 text-center text-sm text-slate-500">Nenhuma jornada cadastrada.</p>
         
-        <div class="flex flex-wrap gap-[25px] justify-center mt-[30px]">
+        <div v-if="!carregando && !erro" class="flex flex-wrap gap-[25px] justify-center mt-[30px]">
             <CardJornada
             v-for="itensJornada in jornada"
             :key="itensJornada.id"

@@ -1,7 +1,15 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { buscarPerfilDoadora } from '@/services/doadoraService'
+import {
+    aceitarDocumento,
+    atualizarAgendamento as salvarStatusAgendamento,
+    buscarPerfilDoadora,
+    cancelarJornada,
+    concluirCiclo as salvarConclusaoCiclo,
+    definirCiclos as salvarQuantidadeCiclos,
+    recusarDocumento
+} from '@/services/doadoraService'
 
 const route = useRoute()
 const MAX_CICLOS = 2147483647
@@ -146,12 +154,12 @@ function nomeArquivo(documento) {
     }
 }
 
-function executarAcao(chave, acao) {
+async function executarAcao(chave, acao) {
     acaoEmAndamento.value = chave
     erroAcao.value = ''
     sucessoAcao.value = ''
     try {
-        acao()
+        await acao()
     } catch (error) {
         erroAcao.value = error instanceof Error ? error.message : 'Não foi possível concluir a ação.'
     } finally {
@@ -167,7 +175,8 @@ function atualizarStatusDocumento(documento, status) {
         return
     }
 
-    executarAcao(`documento-${documento.id}`, () => {
+    executarAcao(`documento-${documento.id}`, async () => {
+        await aceitarDocumento(documento.id)
         documento.status = 'Aceito'
         documento.id_status_documento = 2
         documento.is_aprovado = true
@@ -183,7 +192,8 @@ function confirmarRecusaDocumento() {
         return
     }
 
-    executarAcao(`documento-${documentoSelecionado.value.id}`, () => {
+    executarAcao(`documento-${documentoSelecionado.value.id}`, async () => {
+        await recusarDocumento(documentoSelecionado.value.id, motivo)
         documentoSelecionado.value.status = 'Recusado'
         documentoSelecionado.value.id_status_documento = 3
         documentoSelecionado.value.motivo_recusa = motivo
@@ -196,7 +206,8 @@ function confirmarRecusaDocumento() {
 }
 
 function atualizarStatusAgendamento(agendamento, status) {
-    executarAcao(`agendamento-${agendamento.id}`, () => {
+    executarAcao(`agendamento-${agendamento.id}`, async () => {
+        await salvarStatusAgendamento(agendamento.id, status)
         agendamento.status = status
         sucessoAcao.value = `Agendamento ${status.toLocaleLowerCase('pt-BR')}.`
     })
@@ -216,7 +227,8 @@ function definirQuantidadeCiclos(etapa) {
         return
     }
 
-    executarAcao(`ciclos-${etapa.id_jornada_doacao}`, () => {
+    executarAcao(`ciclos-${etapa.id_jornada_doacao}`, async () => {
+        await salvarQuantidadeCiclos(etapa.id_jornada_doacao, quantidade)
         etapa.ciclo = quantidade
         etapa.ciclo_total = quantidade
         erroCiclos.value = ''
@@ -237,8 +249,17 @@ function registrarConclusaoCiclo(etapa) {
 function concluirCicloAtual(etapa) {
     if (etapa.encerrado || !Number(etapa.ciclo)) return
 
-    executarAcao(`concluir-ciclo-${etapa.id_jornada_doacao}`, () => {
-        registrarConclusaoCiclo(etapa)
+    executarAcao(`concluir-ciclo-${etapa.id_jornada_doacao}`, async () => {
+        const resposta = await salvarConclusaoCiclo(etapa.id_jornada_doacao)
+        if (resposta?.response?.ciclo !== undefined) {
+            etapa.ciclo = resposta.response.ciclo
+            etapa.encerrado = Boolean(resposta.response.encerrado)
+            etapa.data_conclusao = etapa.encerrado
+                ? new Date().toISOString().slice(0, 10)
+                : null
+        } else {
+            registrarConclusaoCiclo(etapa)
+        }
         sucessoAcao.value = etapa.encerrado ? 'Todos os ciclos foram concluídos.' : 'Ciclo concluído.'
     })
 }
@@ -246,9 +267,18 @@ function concluirCicloAtual(etapa) {
 function encerrarTodosCiclos(etapa) {
     if (etapa.encerrado || !Number(etapa.ciclo)) return
 
-    executarAcao(`encerrar-ciclos-${etapa.id_jornada_doacao}`, () => {
+    executarAcao(`encerrar-ciclos-${etapa.id_jornada_doacao}`, async () => {
         while (Number(etapa.ciclo) > 0 && !etapa.encerrado) {
-            registrarConclusaoCiclo(etapa)
+            const resposta = await salvarConclusaoCiclo(etapa.id_jornada_doacao)
+            if (resposta?.response?.ciclo !== undefined) {
+                etapa.ciclo = resposta.response.ciclo
+                etapa.encerrado = Boolean(resposta.response.encerrado)
+                etapa.data_conclusao = etapa.encerrado
+                    ? new Date().toISOString().slice(0, 10)
+                    : null
+            } else {
+                registrarConclusaoCiclo(etapa)
+            }
         }
         sucessoAcao.value = 'Todos os ciclos foram encerrados.'
     })
@@ -266,7 +296,8 @@ function confirmarEncerramentoJornada() {
         return
     }
 
-    executarAcao(`encerrar-jornada-${doadora.value.id}`, () => {
+    executarAcao(`encerrar-jornada-${doadora.value.id}`, async () => {
+        await cancelarJornada(etapaComVinculo.id_jornada_doacao, doadora.value.id)
         mostrarDialogEncerramento.value = false
         jornadaEncerrada.value = true
         sucessoAcao.value = 'A jornada da doadora foi encerrada.'

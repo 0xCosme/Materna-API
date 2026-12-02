@@ -1,9 +1,12 @@
 <script setup>
 import { cadastro } from '@/stores/cadastroInstituicaoStores';
 import { ref } from 'vue';
+import { useRouter } from 'vue-router'
 
 const processo = ref(true)
 const etapaAtual = ref(3)
+const router = useRouter()
+const erroCadastro = ref('')
 
 const etapa = [
     'Instituicao',
@@ -41,13 +44,42 @@ function formatarCEP(valor) {
 }
 
 function salvarHorarios() {
+    erroCadastro.value = ''
+    if (!dias.value.some(dia => dia.ativo)) {
+        erroCadastro.value = 'Selecione pelo menos um dia de atendimento.'
+        return false
+    }
+
+    if (dias.value.some(dia => dia.ativo && (!dia.inicio || !dia.fim || dia.inicio >= dia.fim))) {
+        erroCadastro.value = 'Confira os horários de abertura e fechamento de cada dia.'
+        return false
+    }
+
     cadastro.id_coleta = tipoColeta.value === 'domicilio' ? 1 : 2
-    
     cadastro.horarios = dias.value.map((dia, index) => ({
         dia: index + 1,
         abre: dia.ativo ? dia.inicio : '00:00',
         fecha: dia.ativo ? dia.fim : '00:00'
     }))
+    return true
+}
+
+function avancar() {
+    erroCadastro.value = ''
+    if (
+        cadastro.cep.replace(/\D/g, '').length !== 8
+        || !cadastro.logradouro.trim()
+        || !cadastro.bairro.trim()
+        || !cadastro.cidade.trim()
+        || !/^[A-Za-z]{2}$/.test(cadastro.sigla_estado)
+        || !Number.isFinite(Number(cadastro.numero))
+        || Number(cadastro.numero) <= 0
+    ) {
+        erroCadastro.value = 'Preencha corretamente todos os campos obrigatórios do endereço.'
+        return
+    }
+
+    if (salvarHorarios()) router.push('/cadastro/finalizado')
 }
 </script>
 
@@ -488,16 +520,13 @@ function salvarHorarios() {
                 </div>
 
             <div class="justify-between px-34">
-                <button class="w-38 h-[48px] rounded-md 
+                <button type="button" @click="avancar" class="w-38 h-[48px] rounded-md
                 bg-[#DE6B72] justify-center flex items-center 
                 text-sm font-medium text-white hover:opacity-30 transition gap-3">
 
-                <RouterLink
-                to="/cadastro/finalizado"
-                @click="salvarHorarios"
-                class="text-white text-[16px] flex justify-end top-1/2 -translate-y-1/2 mt-6 gap-4">
+                <span class="text-white text-[16px] flex justify-end top-1/2 -translate-y-1/2 mt-6 gap-4">
                     Avançar
-                </RouterLink>
+                </span>
                 
                 <img 
                 src="/src/assets/cadastro/Seta2.svg" 
@@ -508,6 +537,10 @@ function salvarHorarios() {
             </div>
 
             </div>
+
+            <p v-if="erroCadastro" class="mx-36 mb-4 text-sm text-red-600" role="alert">
+                {{ erroCadastro }}
+            </p>
 
             <div class="w-full px-36 mt-7">
                 <div class="h-px w-190 bg-gray-100 mb-3 "></div>

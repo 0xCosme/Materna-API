@@ -1,37 +1,35 @@
 <script setup>
-import { ref } from 'vue';
+import { ref } from 'vue'
 import { atualizarStatusJornada } from '@/services/jornadaService'
-    const props = defineProps({
-        jornada:{
-            type: Object,
-            required:true
-        }
-    })
+const props = defineProps({
+    jornada: {
+        type: Object,
+        required: true
+    }
+})
 
-    const ficaAtivo = ref(Number(props.jornada.is_ativo) ===1)
+const ficaAtivo = ref(Number(props.jornada.is_ativo) === 1)
+const erro = ref('')
+const alterando = ref(false)
 
-   async function alterarStatus() {
+async function alterarStatus() {
+    if (alterando.value) return
     const statusAnterior = ficaAtivo.value
     const novoStatus = !statusAnterior
-
-    // Atualiza o visual imediatamente
     ficaAtivo.value = novoStatus
+    alterando.value = true
+    erro.value = ''
 
     try {
-        const resposta = await atualizarStatusJornada(
-            props.jornada.id,
-            novoStatus
-        )
-        
+        const resposta = await atualizarStatusJornada(props.jornada.id, novoStatus)
         if (!resposta || !resposta.status) {
             throw new Error('Não foi possível atualizar a jornada.')
         }
-
     } catch (error) {
-        // Se a API falhar, restaura o estado anterior
         ficaAtivo.value = statusAnterior
-
-        console.error('Erro ao atualizar o status:', error)
+        erro.value = error.message || 'Não foi possível atualizar o status.'
+    } finally {
+        alterando.value = false
     }
 }
 </script>
@@ -64,8 +62,9 @@ import { atualizarStatusJornada } from '@/services/jornadaService'
                     type="button"
                     role="switch"
                     :aria-checked="ficaAtivo"
+                    :disabled="alterando"
                     @click="alterarStatus"
-                    class="w-[42px] h-[23px] rounded-full flex items-center px-[3px] transition-colors"
+                    class="w-[42px] h-[23px] rounded-full flex items-center px-[3px] transition-colors disabled:cursor-wait disabled:opacity-60"
                     :class="ficaAtivo ? 'bg-materna' : 'bg-[#D1D5DB]'">
                         <span
                         class="w-[17px] h-[17px] rounded-full bg-white transition-transform"
@@ -76,39 +75,14 @@ import { atualizarStatusJornada } from '@/services/jornadaService'
             </div>
         </nav>
 
+        <p v-if="erro" class="mb-3 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
+            {{ erro }}
+        </p>
+
         <main class="flex flex-col gap-[24px] min-h-0 overflow-y-auto">
-            <div class="flex flex-row items-center gap-[16px]">
-                <div class="w-[32px] h-[32px] shrink-0 bg-[#F0F9F8] flex justify-center items-center rounded-full">
-                    <img class="w-[15px]" src="@/assets/jornada/livro.svg" alt="Um Icon de um livro aberto">
-                </div>
-                <div class="flex flex-col">
-                    <span class="text-[14px] font-medium">Conheça a doação</span>
-                    <p class="text-[12px] text-[#6F797A]">O que é, e por que a doação de leite humano é importante.</p>
-                </div>
-            </div>
-
-            <div class="flex flex-row items-center gap-[16px]">
-                <div class="w-[32px] h-[32px] shrink-0 bg-[#ECEEEF] flex justify-center items-center rounded-full">
-                    <img class="w-[15px]" src="@/assets/jornada/orientacoes.svg" alt="Um icon de prancheta">
-                </div>
-                <div class="flex flex-col">
-                    <span class="text-[14px] font-medium">Orientações</span>
-                    <p class="text-[12px] text-[#6F797A]">Higiene, coleta, armazenamento, transporte e entrega.</p>
-                </div>
-            </div>
-
-            <div class="flex flex-row items-center gap-[16px]">
-                <div class="w-[32px] h-[32px] shrink-0 bg-[#FFF7ED] flex justify-center items-center rounded-full">
-                    <img class="w-[15px]" src="@/assets/jornada/arquivo.svg" alt="Um icon que representa os arquivos">
-                </div>
-                <div class="flex flex-col">
-                    <span class="text-[14px] font-medium">Questionário inicial</span>
-                    <p class="text-[12px] text-[#6F797A]">Triagem informativa sobre o processo.</p>
-                </div>
-            </div>
-
             <div
-            v-for="etapas in jornada.etapas"
+            v-for="etapas in jornada.etapas ?? []"
+            :key="etapas.id"
             class="flex flex-row items-center gap-[16px]">
                 <div class="w-[32px] h-[32px] shrink-0 bg-[#FEF2F2] flex justify-center items-center rounded-full">
                     <img class="w-[15px]" src="@/assets/jornada/bandeira.svg" alt="Um icon que representa os arquivos">
@@ -118,6 +92,9 @@ import { atualizarStatusJornada } from '@/services/jornadaService'
                     <p class="text-[12px] text-[#6F797A]">{{ etapas.descricao }}</p>
                 </div>
             </div>
+            <p v-if="!jornada.etapas?.length" class="text-sm text-slate-500">
+                Os detalhes das etapas não foram retornados pela API.
+            </p>
         </main>
     </article>
 </template>

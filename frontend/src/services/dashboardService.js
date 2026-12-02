@@ -1,4 +1,6 @@
 import { requisicaoApi } from './api'
+import { buscarInstituicao } from './instituicaoService'
+import { listarDoadoras } from './doadoraService'
 
 const STATUS_AGENDAMENTO = {
     Aceito: 'Confirmado',
@@ -64,35 +66,10 @@ function somarDias(data, quantidade) {
 
 async function buscarAgenda() {
     try {
-        const resposta = await requisicaoApi('horario/agenda')
-        const horarios = resposta?.response?.horario
+        const resposta = await requisicaoApi('agendamento/instituicao/me')
+        const horarios = resposta?.response?.agendamento
 
         return Array.isArray(horarios) ? horarios : []
-    } catch (erro) {
-        if (erro.status === 404) return []
-        throw erro
-    }
-}
-
-async function buscarInstituicao() {
-    try {
-        const resposta = await requisicaoApi('instituicao/me')
-        const instituicao = resposta?.response?.instituicao
-
-        return Array.isArray(instituicao) ? instituicao[0] : instituicao
-    } catch (erro) {
-        if (erro.status === 404) return null
-        throw erro
-    }
-}
-
-async function buscarDoadoras() {
-    try {
-        // A rota usa a instituição do token, independente do :id informado.
-        const resposta = await requisicaoApi('instituicao/me/doadoras')
-        const doadoras = resposta?.response?.doadoras
-
-        return Array.isArray(doadoras) ? doadoras : []
     } catch (erro) {
         if (erro.status === 404) return []
         throw erro
@@ -106,11 +83,14 @@ function montarAgendamentos(agenda) {
         .filter(item => Number(item.id_agendamento) > 0)
         .map(item => ({
             id: item.id_agendamento,
-            data: normalizarData(item.data),
-            horario: normalizarHora(item.hora),
+            data: normalizarData(item.data_agendamento ?? item.data),
+            horario: normalizarHora(item.horario ?? item.hora),
             nome: item.doadora_nome ?? 'Doadora',
-            tipo: item.etapa ?? 'Atendimento',
-            status: STATUS_AGENDAMENTO[item.status] ?? item.status ?? 'Pendente'
+            tipo: item.tipo_atendimento ?? item.etapa ?? 'Atendimento',
+            status: STATUS_AGENDAMENTO[item.status_agendamento ?? item.status]
+                ?? item.status_agendamento
+                ?? item.status
+                ?? 'Pendente'
         }))
 }
 
@@ -182,15 +162,11 @@ function montarDoadoras(doadoras) {
 }
 
 export async function carregarDashboard(referencia = new Date()) {
-    const [agendaResultado, instituicaoResultado, doadorasResultado] = await Promise.allSettled([
+    const [agenda, instituicao, doadoras] = await Promise.all([
         buscarAgenda(),
         buscarInstituicao(),
-        buscarDoadoras()
+        listarDoadoras()
     ])
-
-    const agenda = agendaResultado.status === 'fulfilled' ? agendaResultado.value : []
-    const instituicao = instituicaoResultado.status === 'fulfilled' ? instituicaoResultado.value : null
-    const doadoras = doadorasResultado.status === 'fulfilled' ? doadorasResultado.value : []
     const agendamentos = montarAgendamentos(agenda)
     const { semana, totalSemanaAtual, totalSemanaAnterior } = montarSemana(agendamentos, referencia)
     const hoje = dataLocalISO(referencia)
@@ -204,7 +180,6 @@ export async function carregarDashboard(referencia = new Date()) {
         agendaHoje: agendamentos
             .filter(item => item.data === hoje)
             .sort((a, b) => a.horario.localeCompare(b.horario)),
-        doadoras: montarDoadoras(doadoras),
-        erroAgenda: agendaResultado.status === 'rejected' ? agendaResultado.reason : null
+        doadoras: montarDoadoras(doadoras)
     }
 }

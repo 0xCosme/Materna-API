@@ -1,6 +1,7 @@
 <script setup>
 
 import { cadastro } from '@/stores/cadastroInstituicaoStores'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 function formatarCNPJ(valor) {
@@ -15,13 +16,22 @@ function formatarCNPJ(valor) {
 
 
 const router = useRouter()
+const erroCadastro = ref('')
 
 const avancar = () => {
-    console.log('Botão Avançar foi clicado')
-    console.log('CNPJ salvo:', cadastro.cnpj)
-
-    console.log('CNPJ:', cadastro.cnpj)
-    console.log('E-mail:', cadastro.email)
+    erroCadastro.value = ''
+    if (!cadastro.nome.trim() || !/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(cadastro.cnpj)) {
+        erroCadastro.value = 'Informe o nome da instituição e um CNPJ válido.'
+        return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cadastro.email.trim())) {
+        erroCadastro.value = 'Informe um e-mail institucional válido.'
+        return
+    }
+    if (cadastro.telefone.replace(/\D/g, '').length < 10) {
+        erroCadastro.value = 'Informe um telefone com DDD.'
+        return
+    }
 
     router.push('/cadastro/responsavel')
 }
@@ -209,6 +219,9 @@ const avancar = () => {
         </div>
 
         <!-- Linha divisória -->
+        <p v-if="erroCadastro" class="mx-38 mb-4 text-sm text-red-600" role="alert">
+            {{ erroCadastro }}
+        </p>
         <div class="w-full px-36 mt-7">
             <div class="h-px w-160 bg-gray-100 mb-7"></div>
         </div>

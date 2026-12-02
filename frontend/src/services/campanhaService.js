@@ -1,14 +1,15 @@
 import { requisicaoApi } from "./api";
 
 export async function listarCampanha(){
-
-    const resposta = await requisicaoApi('campanha')
-
-    if (!resposta) {
-        return []
+    try {
+        const resposta = await requisicaoApi('campanha')
+        const campanhas = resposta?.response?.campanha
+        if (!campanhas) return []
+        return Array.isArray(campanhas) ? campanhas : [campanhas]
+    } catch (error) {
+        if (error.status === 404) return []
+        throw error
     }
-
-    return resposta.response.campanha
 }
 
 export async function cadastrarCampanha(dados){

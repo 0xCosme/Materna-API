@@ -61,15 +61,11 @@ async function carregar() {
 
     try {
         dados.value = await carregarDashboard(hoje)
-
-        if (dados.value.erroAgenda) {
-            erro.value = dados.value.erroAgenda.status === 401
-                ? 'Sua sessão expirou. Faça login novamente para carregar o dashboard.'
-                : 'Não foi possível carregar os agendamentos. Tente novamente.'
-        }
     } catch (error) {
         console.error('Erro ao carregar o dashboard:', error)
-        erro.value = 'Não foi possível carregar o dashboard.'
+        erro.value = error.status === 401
+            ? 'Sua sessão expirou. Faça login novamente para carregar o dashboard.'
+            : error.message || 'Não foi possível carregar o dashboard.'
     } finally {
         carregando.value = false
     }

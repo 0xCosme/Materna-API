@@ -4,7 +4,7 @@ import { cadastrarJornada } from '@/services/jornadaService';
 import { validarArquivoEtapa, validarDescricaoEtapa, validarDescricaoJornada, validarNomeJornada, validarTituloEtapa } from '@/validations/jornadaValidation';
 import { nextTick, reactive, ref } from 'vue'
 
-    const emit = defineEmits(['fechar'])
+    const emit = defineEmits(['fechar', 'salva'])
 
     const campoDescricao = ref(null)
     const campoDescricaoEtapa = ref(null)
@@ -188,19 +188,18 @@ import { nextTick, reactive, ref } from 'vue'
                     is_ativo: true,
                     nome: formularioApi.value.nome,
                     descricao: formularioApi.value.descricao,
-                    id_instituicao: 1,
                     etapas: todasAsEtapas
                 }
                 const resposta = await cadastrarJornada(dadosJornada)
                 
                 if (resposta.status) {
-                    window.location.reload()
+                    emit('salva')
                 }
             }
         } catch (error) {
             console.error('Erro ao publicar jornada:', error)
 
-            erroGeral.value = 'Não foi possível salvar a jornada.Verifique sua conexão e tente novamente.'
+            erroGeral.value = error.message || 'Não foi possível salvar a jornada. Verifique sua conexão e tente novamente.'
         }
     }
 

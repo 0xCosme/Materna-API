@@ -7,6 +7,8 @@ import { useRouter } from 'vue-router'
 
 const router = useRouter()
 const confirmarSenha = ref('')
+const erroCadastro = ref('')
+const salvando = ref(false)
 
 const processo = ref(true)
 const etapaAtual = ref(4)
@@ -28,58 +30,84 @@ function converterDataParaAPI(data) {
 
 const termodDeUso = ref(false)
 const finalizarCadastro = async () => {
+    erroCadastro.value = ''
+    if (salvando.value) return
+    const cepNumerico = cadastro.cep.replace(/\D/g, '')
+
     if (cadastro.funcionario.senha !== confirmarSenha.value) {
-        alert('As senhas não coincidem!')
+        erroCadastro.value = 'As senhas não coincidem.'
         return
     }
 
     if (!termodDeUso.value) {
-        alert('Você precisa aceitar os termos de uso!')
+        erroCadastro.value = 'Você precisa aceitar os termos de uso.'
         return
     }
 
+    if (cadastro.funcionario.senha.length < 8) {
+        erroCadastro.value = 'A senha deve ter pelo menos 8 caracteres.'
+        return
+    }
+
+    if (
+        !/[A-Z]/.test(cadastro.funcionario.senha)
+        || !/[\d\W]/.test(cadastro.funcionario.senha)
+    ) {
+        erroCadastro.value = 'A senha deve conter uma letra maiúscula e um número ou símbolo.'
+        return
+    }
+
+    if (
+        !cadastro.nome.trim()
+        || !/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(cadastro.cnpj)
+        || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cadastro.email.trim())
+        || cadastro.telefone.replace(/\D/g, '').length < 10
+        || !cadastro.funcionario.nome.trim()
+        || !/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(cadastro.funcionario.cpf)
+        || !cadastro.funcionario.data_nascimento
+        || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cadastro.funcionario.email.trim())
+        || cadastro.funcionario.telefone.replace(/\D/g, '').length < 10
+        || cepNumerico.length !== 8
+        || !cadastro.logradouro.trim()
+        || !cadastro.bairro.trim()
+        || !cadastro.cidade.trim()
+        || !/^[A-Za-z]{2}$/.test(cadastro.sigla_estado)
+        || !Number.isFinite(Number(cadastro.numero))
+        || Number(cadastro.numero) <= 0
+        || !cadastro.horarios.length
+        || !cadastro.id_coleta
+    ) {
+        erroCadastro.value = 'Revise os dados obrigatórios das etapas anteriores antes de finalizar.'
+        return
+    }
+
+    salvando.value = true
     try {
-        // Preparar os dados para enviar à API
         const dadosEnvio = {
             ...cadastro,
-                foto: cadastro.foto || null,
-
+            cep: `${cepNumerico.slice(0, 5)}-${cepNumerico.slice(5)}`,
+            cnpj: cadastro.cnpj,
             telefone: cadastro.telefone.replace(/\D/g, ''),
-
+            numero: Number(cadastro.numero),
             funcionario: {
                 ...cadastro.funcionario,
-
-                cpf: cadastro.funcionario.cpf,
-
+                adm: true,
                 data_nascimento: converterDataParaAPI(
                     cadastro.funcionario.data_nascimento
                 ),
-
                 telefone: cadastro.funcionario.telefone.replace(/\D/g, '')
             }
         }
 
-        console.log('Data digitada:', cadastro.funcionario.data_nascimento)
-console.log('Data enviada:', dadosEnvio.funcionario.data_nascimento)
-console.log('CPF enviado:', dadosEnvio.funcionario.cpf)
-        console.log('CPF enviado:', dadosEnvio.funcionario.cpf)
-        console.log(
-    'JSON ENVIADO PARA API:',
-    JSON.stringify(dadosEnvio, null, 2)
-)
-
-        // Enviar os dados convertidos
         const resposta = await cadastrarInstituicao(dadosEnvio)
-
-        console.log('Cadastro realizado com sucesso!', resposta)
-
-        if (resposta.status === true) {
-            console.log('Cadastro realizado com sucesso!', resposta)
-            router.push('/login')
-        }
+        if (!resposta?.status) throw new Error(resposta?.field || resposta?.message || 'Não foi possível concluir o cadastro.')
+        router.push('/login')
 
     } catch (error) {
         console.error('Erro ao cadastrar instituição:', error)
+        erroCadastro.value = error.message || 'Não foi possível cadastrar a instituição.'
+    } finally {
+        salvando.value = false
     }
 }
 
@@ -320,6 +348,10 @@ console.log('CPF enviado:', dadosEnvio.funcionario.cpf)
             </span>
         </label>
 
+        <p v-if="erroCadastro" class="mx-36 mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+            {{ erroCadastro }}
+        </p>
+
         <div class="w-full px-36 mt-7">
             <div class="h-px w-160 bg-gray-100 mb-3 "></div>
         </div>
@@ -349,12 +381,13 @@ console.log('CPF enviado:', dadosEnvio.funcionario.cpf)
                     <div class="justify-between px-34">
                         <button 
                         @click="finalizarCadastro"
+                        :disabled="salvando"
                         type="button"
                         class="w-48 h-[48px] rounded-md 
                         bg-[#DE6B72] justify-center flex items-center 
-                        text-sm text-white hover:opacity-30 transition gap-3">
+                        text-sm text-white hover:opacity-80 transition gap-3 disabled:cursor-wait disabled:opacity-60">
 
-                        Finalizar cadastro
+                        {{ salvando ? 'Salvando...' : 'Finalizar cadastro' }}
                       
                         <img 
                         src="/src/assets/cadastro/Seta2.svg" 

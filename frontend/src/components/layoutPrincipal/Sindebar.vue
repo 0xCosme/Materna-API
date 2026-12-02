@@ -1,6 +1,12 @@
 <script setup>
-// Primeiro a Estilizacao depois autonomiza
+import { useRouter } from 'vue-router'
 
+const router = useRouter()
+
+function sair() {
+    localStorage.removeItem('token')
+    router.replace('/login')
+}
 </script>
 
 <template>
@@ -97,15 +103,18 @@
 
         <hr class="-mx-5 my-4 border-0 border-t-2 border-gray-200 ">
           <!-- aqui seria puxado pela api fazer depois-->
-        <div class="flex flex-row items-center space-x-3">
+        <div class="flex flex-row items-center justify-between gap-3">
             <img 
-            class="h-20"
+            class="h-12"
             src="@/assets/logoMaterna.svg" 
             alt="Uma mãe segurando um bebe dormindo com chupeta, onde ambos estão com os olhos fechados">
             <div>
                 <h3 class="text-[18px] font-bold text-slate-800 leading-tight">Materna</h3>
                 <p class="text-[#64748B]">Painel institucional</p>
             </div>
+            <button type="button" class="ml-auto text-sm text-slate-500 hover:text-materna" @click="sair">
+                Sair
+            </button>
         </div>
     </nav>
 </template>

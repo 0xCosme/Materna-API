@@ -2,9 +2,12 @@
 
 import { cadastro } from '@/stores/cadastroInstituicaoStores';
 import { ref } from 'vue';
+import { useRouter } from 'vue-router'
 
 const processo = ref(true)
 const etapaAtual = ref(2)
+const router = useRouter()
+const erroCadastro = ref('')
 
 const etapa = [
     'Instituicao',
@@ -29,6 +32,32 @@ function formatarData(valor) {
         .replace(/(\d{2})(\d)/, '$1/$2')
         .replace(/(\d{2})(\d)/, '$1/$2')
 
+}
+
+function avancar() {
+    erroCadastro.value = ''
+    const responsavel = cadastro.funcionario
+    const data = responsavel.data_nascimento
+    const [dia, mes, ano] = data.split('/').map(Number)
+    const dataValida = data.length === 10
+        && new Date(ano, mes - 1, dia).getDate() === dia
+        && new Date(ano, mes - 1, dia).getMonth() === mes - 1
+        && new Date(ano, mes - 1, dia).getFullYear() === ano
+
+    if (!responsavel.nome.trim() || !/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(responsavel.cpf)) {
+        erroCadastro.value = 'Informe o nome completo e um CPF válido.'
+        return
+    }
+    if (!dataValida || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(responsavel.email.trim())) {
+        erroCadastro.value = 'Informe uma data de nascimento e um e-mail válidos.'
+        return
+    }
+    if (responsavel.telefone.replace(/\D/g, '').length < 10) {
+        erroCadastro.value = 'Informe um telefone com DDD.'
+        return
+    }
+
+    router.push('/cadastro/endereco')
 }
 </script>
 
@@ -213,6 +242,10 @@ function formatarData(valor) {
             <div class="h-px w-160 bg-gray-100 mb-7 "></div>
         </div>
 
+        <p v-if="erroCadastro" class="mx-36 mb-4 text-sm text-red-600" role="alert">
+            {{ erroCadastro }}
+        </p>
+
            <!-- Botões -->
             <div class=" flex w-full justify-between items-center">
 
@@ -237,15 +270,13 @@ function formatarData(valor) {
                 </div>
 
             <div class="justify-between px-36">
-                <button class="w-38 h-[48px] rounded-md 
+                <button type="button" @click="avancar" class="w-38 h-[48px] rounded-md
                 bg-[#DE6B72] justify-center flex items-center 
                 text-sm font-medium text-white hover:opacity-30 transition gap-3">
 
-                <RouterLink
-                to="/cadastro/endereco"
-                class="text-white text-[16px] flex justify-end top-1/2 -translate-y-1/2 mt-6 gap-4">
+                <span class="text-white text-[16px] flex justify-end top-1/2 -translate-y-1/2 mt-6 gap-4">
                     Avançar
-                </RouterLink>
+                </span>
                 
                 <img 
                 src="/src/assets/cadastro/Seta2.svg" 

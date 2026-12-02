@@ -1,29 +1,36 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import {
+  atualizarStatusAgendamento,
+  cadastrarHorario as salvarHorario,
+  listarAgendamentosInstituicao,
+  listarEtapasDisponiveis,
+  listarHorariosAgenda
+} from '@/services/agendaService'
 
-const dataSelecionada = ref('2026-08-25')
-const mesSelecionado = ref('2026-08')
+function dataLocalISO(data = new Date()) {
+  return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`
+}
+
+function dataLegivel(data) {
+  const [ano, mes, dia] = data.split('-')
+  return `${dia}/${mes}/${ano}`
+}
+
+const hoje = new Date()
+const dataSelecionada = ref(dataLocalISO(hoje))
+const mesSelecionado = ref(dataLocalISO(hoje).slice(0, 7))
 const calendarioAberto = ref(false)
-const anoCalendario = ref(2026)
-const mesCalendario = ref(1)
-
-const meses = [
-  { valor: '2026-01', rotulo: 'Janeiro' },
-  { valor: '2026-02', rotulo: 'Fevereiro' },
-  { valor: '2026-03', rotulo: 'Março' },
-  { valor: '2026-04', rotulo: 'Abril' },
-  { valor: '2026-05', rotulo: 'Maio' },
-  { valor: '2026-06', rotulo: 'Junho' },
-  { valor: '2026-07', rotulo: 'Julho' },
-  { valor: '2026-08', rotulo: 'Agosto' },
-  { valor: '2026-09', rotulo: 'Setembro' },
-  { valor: '2026-10', rotulo: 'Outubro' },
-  { valor: '2026-11', rotulo: 'Novembro' },
-  { valor: '2026-12', rotulo: 'Dezembro' }
-]
+const anoCalendario = ref(hoje.getFullYear())
+const mesCalendario = ref(hoje.getMonth() + 1)
+const meses = computed(() => Array.from({ length: 12 }, (_, indice) => ({
+  valor: `${mesSelecionado.value.slice(0, 4)}-${String(indice + 1).padStart(2, '0')}`,
+  rotulo: new Date(2000, indice, 1).toLocaleDateString('pt-BR', { month: 'long' })
+})))
 
 const mesSelecionadoTexto = computed(() => {
-  return meses.find(mes => mes.valor === mesSelecionado.value)?.rotulo || ''
+  const numeroMes = Number(mesSelecionado.value.slice(5)) - 1
+  return meses.value[numeroMes]?.rotulo || ''
 })
 
 const anosCalendario = computed(() => {
@@ -64,116 +71,91 @@ const datas = computed(() => {
   })
 })
 
-const agendamentos = ref([
-  {
-    id: 1,
-    data: '2026-01-25',
-    horario: '09:00',
-    nome: 'Ana Souza',
-    descricao: '#1024 - Doação de leite humano',
-    modalidade: 'Presencial',
-    status: 'Confirmado'
-  },
-  {
-    id: 2,
-    data: '2026-01-25',
-    horario: '10:00',
-    nome: 'Maria Silva',
-    descricao: '#1039 - Doação de leite humano',
-    modalidade: 'Domicílio',
-    status: 'Confirmado'
-  },
-  {
-    id: 3,
-    data: '2026-01-25',
-    horario: '11:00',
-    nome: 'Gabriela Ribeiro',
-    descricao: '#1036 - Orientação inicial',
-    modalidade: 'Domicílio',
-    status: 'Pendente'
-  },
-  {
-    id: 4,
-    data: '2026-01-25',
-    horario: '14:00',
-    nome: 'Carla Nunes',
-    descricao: '#1031 - Doação de leite humano',
-    modalidade: 'Presencial',
-    status: 'Confirmado'
-  }
-])
+const agendamentos = ref([])
 
 const novoHorario = ref({
-  data: '26/01/2026',
+  data: dataLegivel(dataLocalISO(hoje)),
   jornada: '',
-  horario: '09:00'
+  horario: ''
 })
 
 const secaoAgenda = ref('Atendimentos do dia')
 const filtroEtapa = ref('Todas')
 const filtroStatus = ref('Todos')
-const horariosCadastrados = ref([
-  {
-    id: 1,
-    data: '2026-08-25',
-    horario: '09:00',
-    horarioFim: '09:45',
-    jornada: 'Doação de leite humano',
-    etapa: 'Coleta (Etapa Obrigatória)',
-    agendamentos: ['Ana Souza #1028', 'Joana Prado #1035'],
-    status: 'Lotado'
-  },
-  {
-    id: 2,
-    data: '2026-08-25',
-    horario: '10:00',
-    horarioFim: '10:45',
-    jornada: 'Doação de leite humano',
-    etapa: 'Coleta (Etapa Obrigatória)',
-    agendamentos: ['Maria Silva #1035'],
-    status: '1 vaga restante'
-  },
-  {
-    id: 3,
-    data: '2026-08-25',
-    horario: '11:00',
-    horarioFim: '11:45',
-    jornada: 'Orientação inicial / Apoio à amamentação',
-    etapa: 'Etapa Cadastrada: Orientação Inicial',
-    agendamentos: ['Gabriela Ribeiro #1030'],
-    status: 'Lotado'
-  },
-  {
-    id: 4,
-    data: '2026-08-25',
-    horario: '14:00',
-    horarioFim: '14:45',
-    jornada: 'Doação de leite humano',
-    etapa: 'Coleta (Etapa Obrigatória)',
-    agendamentos: ['Carla Nunes #1031', 'Beatriz Costa #1032'],
-    status: 'Lotado'
-  },
-  {
-    id: 5,
-    data: '2026-08-25',
-    horario: '15:00',
-    horarioFim: '15:45',
-    jornada: 'Doação de leite humano',
-    etapa: 'Coleta (Etapa Obrigatória)',
-    agendamentos: [],
-    status: 'Disponível (2 livres)'
-  },
-  {
-    id: 6,
-    data: '2026-08-25',
-    horario: '16:00',
-    horarioFim: '16:45',
-    jornada: 'Doação de leite humano',
-    etapa: 'Coleta (Etapa Obrigatória)',
-    agendamentos: [],
-    status: 'Disponível (2 livres)'
+const horariosCadastrados = ref([])
+const etapasDisponiveis = ref([])
+const carregando = ref(false)
+const salvandoHorario = ref(false)
+const erroAgenda = ref('')
+const acaoEmAndamento = ref('')
+
+function normalizarAgendamento(item) {
+  const status = item.status_agendamento ?? item.status
+  return {
+    id: item.id_agendamento,
+    data: String(item.data_agendamento ?? item.data ?? '').slice(0, 10),
+    horario: String(item.horario ?? item.hora ?? '').slice(0, 5),
+    nome: item.nome_doadora ?? item.doadora_nome ?? 'Doadora',
+    descricao: item.tipo_atendimento ?? item.etapa ?? 'Atendimento',
+    status: status === 'Aceito' ? 'Confirmado' : status ?? 'Pendente'
   }
-])
+}
+
+function normalizarHorarios(horarios) {
+  const porId = new Map()
+  for (const item of horarios) {
+    const id = item.id_horario ?? item.id_cadastro_horario ?? item.id
+    const etapa = etapasDisponiveis.value.find(itemEtapa => Number(itemEtapa.id) === Number(item.id_etapa))
+    const horario = porId.get(id) ?? {
+      id,
+      data: String(item.data ?? item.dia ?? '').slice(0, 10),
+      horario: String(item.hora ?? item.horario ?? '').slice(0, 5),
+      horarioFim: '',
+      jornada: item.nome_jornada ?? etapa?.jornada ?? '',
+      etapa: item.etapa ?? 'Etapa da jornada',
+      agendamentos: [],
+      status: item.disponivel ? 'Disponível' : 'Lotado'
+    }
+
+    if (item.id_etapa) {
+      etapasDisponiveis.value.push({
+        id: item.id_etapa,
+        titulo: item.etapa ?? `Etapa ${item.id_etapa}`
+      })
+    }
+    if (item.id_agendamento && item.doadora_nome) {
+      horario.agendamentos.push(`${item.doadora_nome}${item.id_doadora ? ` #${item.id_doadora}` : ''}`)
+    }
+    if (item.disponivel === false || item.disponivel === 0) horario.status = 'Lotado'
+    porId.set(id, horario)
+  }
+
+  const etapas = new Map()
+  for (const etapa of etapasDisponiveis.value) etapas.set(etapa.id, etapa)
+  etapasDisponiveis.value = [...etapas.values()]
+  return [...porId.values()]
+}
+
+async function carregarAgenda() {
+  carregando.value = true
+  erroAgenda.value = ''
+  try {
+    const [dadosAgendamentos, dadosHorarios, etapas] = await Promise.all([
+      listarAgendamentosInstituicao(),
+      listarHorariosAgenda(),
+      listarEtapasDisponiveis()
+    ])
+    agendamentos.value = dadosAgendamentos.map(normalizarAgendamento)
+    etapasDisponiveis.value = etapas
+    horariosCadastrados.value = normalizarHorarios(dadosHorarios)
+  } catch (error) {
+    erroAgenda.value = error.message || 'Não foi possível carregar a agenda.'
+  } finally {
+    carregando.value = false
+  }
+}
+
+onMounted(carregarAgenda)
 
 const agendamentosFiltrados = computed(() => {
   if (secaoAgenda.value === 'Horários cadastrados') return []
@@ -194,12 +176,34 @@ const horariosFiltrados = computed(() => {
   })
 })
 
+const totalHorarios = computed(() => horariosCadastrados.value.length)
+const horariosOcupados = computed(() =>
+  horariosCadastrados.value.filter(item => item.status === 'Lotado').length
+)
+const horariosDisponiveis = computed(() =>
+  horariosCadastrados.value.filter(item => item.status.startsWith('Disponível')).length
+)
+
 function aceitarAgendamento(item) {
-  item.status = 'Confirmado'
+  alterarStatusAgendamento(item, 'Confirmado')
 }
 
 function recusarAgendamento(item) {
-  item.status = 'Cancelado'
+  alterarStatusAgendamento(item, 'Recusado')
+}
+
+async function alterarStatusAgendamento(item, status) {
+  if (acaoEmAndamento.value) return
+  acaoEmAndamento.value = item.id
+  erroAgenda.value = ''
+  try {
+    await atualizarStatusAgendamento(item.id, status)
+    item.status = status
+  } catch (error) {
+    erroAgenda.value = error.message || 'Não foi possível atualizar o agendamento.'
+  } finally {
+    acaoEmAndamento.value = ''
+  }
 }
 
 function selecionarDataCalendario(evento) {
@@ -260,24 +264,46 @@ function selecionarDia(data) {
   novoHorario.value.data = `${dia}/${mes}/${ano}`
 }
 
-function criarHorario(formulario) {
-  if (!formulario.horario) return
+async function criarHorario(formulario) {
+  erroAgenda.value = ''
+  if (!formulario.jornada || !formulario.horario || !formulario.data) {
+    erroAgenda.value = 'Informe a data, a etapa e o horário.'
+    return
+  }
 
   const [dia, mes, ano] = formulario.data.split('/')
-  horariosCadastrados.value.push({
-    id: Date.now(),
-    data: `${ano}-${mes}-${dia}`,
-    horario: formulario.horario,
-    jornada: formulario.jornada
-  })
+  const data = `${ano}-${mes}-${dia}`
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(`${data}T00:00:00`))) {
+    erroAgenda.value = 'Informe uma data válida no formato DD/MM/AAAA.'
+    return
+  }
 
-  formulario.horario = ''
-  formulario.jornada = ''
+  salvandoHorario.value = true
+  try {
+    const resposta = await salvarHorario({
+      dia: data,
+      horario: formulario.horario,
+      id_etapa: Number(formulario.jornada)
+    })
+    if (!resposta?.status) throw new Error(resposta?.field || 'Não foi possível cadastrar o horário.')
+    formulario.horario = ''
+    await carregarAgenda()
+  } catch (error) {
+    erroAgenda.value = error.message || 'Não foi possível cadastrar o horário.'
+  } finally {
+    salvandoHorario.value = false
+  }
 }
 </script>
 
 <template>
   <main class="min-h-full w-full bg-[#F8FAFC] p-[30px]">
+    <p v-if="erroAgenda" class="mb-[16px] rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+      {{ erroAgenda }}
+    </p>
+    <p v-if="carregando" class="mb-[16px] rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500" role="status">
+      Carregando agenda...
+    </p>
     <section
       v-if="secaoAgenda === 'Horários cadastrados'"
       class="mb-[16px] grid grid-cols-3 gap-[16px]"
@@ -286,7 +312,7 @@ function criarHorario(formulario) {
         <div>
           <p class="text-[13px] text-[#94A3B8]">Horários na Semana</p>
           <div class="mt-[4px] flex items-end gap-[6px]">
-            <strong class="text-[28px] leading-none text-slate-700">38</strong>
+            <strong class="text-[28px] leading-none text-slate-700">{{ totalHorarios }}</strong>
             <span class="pb-[2px] text-[11px] text-[#94A3B8]">slots</span>
           </div>
         </div>
@@ -302,8 +328,10 @@ function criarHorario(formulario) {
         <div>
           <p class="text-[13px] text-[#94A3B8]">Vagas Ocupadas</p>
           <div class="mt-[4px] flex items-end gap-[8px]">
-            <strong class="text-[28px] leading-none text-slate-700">29</strong>
-            <span class="pb-[2px] text-[11px] text-[#22A06B]">76%</span>
+            <strong class="text-[28px] leading-none text-slate-700">{{ horariosOcupados }}</strong>
+            <span class="pb-[2px] text-[11px] text-[#22A06B]">
+              {{ totalHorarios ? Math.round((horariosOcupados / totalHorarios) * 100) : 0 }}%
+            </span>
           </div>
         </div>
         <div class="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#ECFDF3] text-[#22A06B]">
@@ -315,7 +343,7 @@ function criarHorario(formulario) {
         <div>
           <p class="text-[13px] text-[#94A3B8]">Vagas Disponíveis</p>
           <div class="mt-[4px] flex items-end gap-[8px]">
-            <strong class="text-[28px] leading-none text-slate-700">9</strong>
+            <strong class="text-[28px] leading-none text-slate-700">{{ horariosDisponiveis }}</strong>
             <span class="pb-[2px] text-[11px] text-[#E37A86]">livres</span>
           </div>
         </div>
@@ -455,8 +483,9 @@ function criarHorario(formulario) {
           class="h-[38px] w-full appearance-none rounded-[8px] border border-borda bg-white px-[14px] pr-[36px] text-[13px] text-[#64748B] outline-none focus:border-[#CBD5E1] focus:ring-0"
         >
           <option value="Todas">Todas as etapas</option>
-          <option value="Coleta">Coleta</option>
-          <option value="Orientação">Orientação</option>
+          <option v-for="etapa in etapasDisponiveis" :key="etapa.id" :value="etapa.titulo">
+            {{ etapa.titulo }}
+          </option>
         </select>
         <svg class="pointer-events-none absolute right-[12px] top-1/2 h-[14px] w-[14px] -translate-y-1/2 text-[#94A3B8]" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -504,7 +533,7 @@ function criarHorario(formulario) {
                     <path d="M6 3.5V6.25L8 7.25" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
                   </svg>
                 </span>
-                {{ item.horario }} - {{ item.horarioFim }}
+                {{ item.horario }}<template v-if="item.horarioFim"> - {{ item.horarioFim }}</template>
               </div>
               <div class="min-w-0">
                 <p class="text-[12px] font-medium text-slate-700">{{ item.jornada || 'Etapa não informada' }}</p>
@@ -568,6 +597,7 @@ function criarHorario(formulario) {
               </span>
               <button
                 type="button"
+                :disabled="acaoEmAndamento === item.id"
                 class="flex h-[34px] items-center gap-[5px] rounded-[7px] border border-[#BDE9C9] bg-[#ECFDF3] px-[10px] text-[12px] font-medium text-[#3BAA62] transition-colors hover:bg-[#DDF7E5]"
                 @click="aceitarAgendamento(item)"
               >
@@ -578,6 +608,7 @@ function criarHorario(formulario) {
               </button>
               <button
                 type="button"
+                :disabled="acaoEmAndamento === item.id"
                 class="flex h-[34px] items-center gap-[5px] rounded-[7px] border border-[#FECACA] bg-[#FEF2F2] px-[10px] text-[12px] font-medium text-[#DC2626] transition-colors hover:bg-[#FFE7E7]"
                 @click="recusarAgendamento(item)"
               >
@@ -634,10 +665,13 @@ function criarHorario(formulario) {
               <label class="mb-[4px] block text-[12px]">Etapa da jornada</label>
               <select v-model="novoHorario.jornada" class="h-[40px] w-full rounded-[7px] border border-borda bg-white px-[12px] text-[12px] outline-none focus:border-materna">
                 <option value="">Selecione uma etapa</option>
-                <option>Triagem</option>
-                <option>Coleta</option>
-                <option>Orientação</option>
+                <option v-for="etapa in etapasDisponiveis" :key="etapa.id" :value="etapa.id">
+                  {{ etapa.titulo }}
+                </option>
               </select>
+              <p v-if="!etapasDisponiveis.length" class="mt-1 text-[10px] text-amber-700">
+                Cadastre pelo menos um horário existente ou crie uma jornada com etapas antes de agendar.
+              </p>
             </div>
 
             <div>
@@ -645,8 +679,8 @@ function criarHorario(formulario) {
               <input v-model="novoHorario.horario" type="time" class="h-[40px] w-full rounded-[7px] border border-borda px-[12px] text-[12px] outline-none focus:border-materna">
             </div>
 
-            <button type="submit" class="mt-[4px] h-[40px] w-full rounded-[7px] bg-materna text-[12px] font-bold text-white transition-colors hover:bg-[#C95B64]">
-              Criar horário
+            <button type="submit" :disabled="salvandoHorario || !etapasDisponiveis.length" class="mt-[4px] h-[40px] w-full rounded-[7px] bg-materna text-[12px] font-bold text-white transition-colors hover:bg-[#C95B64] disabled:cursor-not-allowed disabled:opacity-50">
+              {{ salvandoHorario ? 'Salvando...' : 'Criar horário' }}
             </button>
           </div>
         </form>

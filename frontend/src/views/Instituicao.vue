@@ -1,133 +1,267 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import {
+    atualizarFuncionario,
+    atualizarInstituicao,
+    buscarInstituicao,
+    cadastrarFuncionario,
+    listarFuncionarios,
+    removerFuncionario as excluirFuncionario
+} from '@/services/instituicaoService'
+import { enviarImagemCloudinary } from '@/services/cloudinaryService'
 
 const instituicaoEditando = ref(false)
 const responsavelEditando = ref(false)
-
-const instituicao = ref({
-    nome: 'Banco de Leite Humano A',
-    cnpj: '12.345.678/0001-90',
-    telefone: '(11) 91234-5678',
-    email: 'contato@bancoleite.org.br',
-})
-
-const responsavel = ref({
-    nome: 'Dra. Renata Vasconcellos',
-    cargo: 'Coordenadora Geral',
-    cpf: '138.578.432-51',
-    telefone: '(11) 98765-4321',
-    email: 'renata.vasconcellos@bancoleite.org.br',
-    nascimento: '14/08/1982',
-})
-
-const endereco = ref({
-    cep: '01230-100',
-    logradouro: 'Av. Paulista',
-    numero: '1000',
-    complemento: 'Bloco B',
-    bairro: 'Bela Vista',
-    cidade: 'São Paulo',
-    uf: 'SP',
-})
-const enderecoRascunho = ref({ ...endereco.value })
-
+const carregando = ref(true)
+const salvando = ref(false)
+const erro = ref('')
+const sucesso = ref('')
+const idInstituicao = ref(null)
+const idResponsavel = ref(null)
+const dadosResponsavel = ref(null)
+const instituicao = ref({})
+const responsavel = ref({})
+const endereco = ref({})
+const enderecoRascunho = ref({})
 const modalInstituicao = ref(false)
 const modalResponsavel = ref(false)
 const modalUsuario = ref(false)
 const usuarioIndiceEdicao = ref(null)
 const usuarioFormulario = ref({
-    nome: '',
-    email: '',
-    cpf: '',
-    telefone: '',
-    senha: '',
-    confirmarSenha: '',
-    tipo: 'Operador',
+    nome: '', email: '', cpf: '', telefone: '', data_nascimento: '',
+    senha: '', confirmarSenha: '', tipo: 'Operador'
 })
 const mostrarSenha = ref(false)
 const mostrarConfirmarSenha = ref(false)
-
-const usuarios = ref([
-    { iniciais: 'RV', nome: 'Dra. Renata Vasconcellos', email: 'renata.vasconcellos@bancoleite.org.br', tipo: 'Administrador', ativo: true },
-    { iniciais: 'CM', nome: 'Carlos Eduardo Mendes', email: 'carlos.mendes@bancoleite.org.br', tipo: 'Ativo', ativo: true },
-    { iniciais: 'JR', nome: 'Juliana Ribeiro', email: 'juliana.ribeiro@bancoleite.org.br', tipo: 'Operador', ativo: true },
-])
-const usuariosRascunho = ref(usuarios.value.map(usuario => ({ ...usuario })))
-
-const instituicaoRascunho = ref({ ...instituicao.value })
-const responsavelRascunho = ref({ ...responsavel.value })
+const usuariosRascunho = ref([])
+const instituicaoRascunho = ref({})
+const responsavelRascunho = ref({})
 const fotoInstituicao = ref('')
 const fotoInstituicaoRascunho = ref('')
+const arquivoFoto = ref(null)
 const seletorFoto = ref(null)
+const carregandoUsuario = ref(false)
+const senhaResponsavel = ref('')
 
-function salvar() {
-    instituicaoEditando.value = false
-    responsavelEditando.value = false
-    instituicao.value = { ...instituicaoRascunho.value }
-    fotoInstituicao.value = fotoInstituicaoRascunho.value
-    responsavel.value = { ...responsavelRascunho.value }
-    endereco.value = { ...enderecoRascunho.value }
-    usuarios.value = usuariosRascunho.value.map(usuario => ({ ...usuario }))
+function iniciais(nome = '') {
+    return nome.split(/\s+/).filter(Boolean).slice(0, 2).map(parte => parte[0]).join('').toUpperCase()
 }
 
-function removerUsuario(indice) {
-    usuariosRascunho.value.splice(indice, 1)
+function normalizarFuncionario(funcionario) {
+    return {
+        ...funcionario,
+        iniciais: iniciais(funcionario.nome),
+        tipo: Number(funcionario.adm) === 1 || funcionario.adm === true ? 'Administrador' : 'Operador',
+        ativo: true,
+        data_nascimento: String(funcionario.data_nascimento ?? '').slice(0, 10)
+    }
+}
+
+async function carregarDados() {
+    carregando.value = true
+    erro.value = ''
+    try {
+        const [dadosInstituicao, funcionarios] = await Promise.all([
+            buscarInstituicao(),
+            listarFuncionarios()
+        ])
+        if (!dadosInstituicao?.id) throw new Error('A instituição vinculada à sessão não foi encontrada.')
+
+        idInstituicao.value = dadosInstituicao.id
+        instituicao.value = {
+            nome: dadosInstituicao.nome ?? '',
+            cnpj: dadosInstituicao.cnpj ?? '',
+            telefone: dadosInstituicao.telefone ?? '',
+            email: dadosInstituicao.email ?? '',
+            foto: dadosInstituicao.foto ?? '',
+            id_coleta: Number(dadosInstituicao.id_coleta),
+            cep: dadosInstituicao.cep ?? '',
+            logradouro: dadosInstituicao.logradouro ?? '',
+            numero: dadosInstituicao.numero ?? '',
+            complemento: dadosInstituicao.complemento ?? '',
+            bairro: dadosInstituicao.bairro ?? '',
+            cidade: dadosInstituicao.cidade ?? '',
+            sigla_estado: dadosInstituicao.sigla_estado ?? ''
+        }
+        instituicaoRascunho.value = { ...instituicao.value }
+        endereco.value = {
+            cep: instituicao.value.cep,
+            logradouro: instituicao.value.logradouro,
+            numero: instituicao.value.numero,
+            complemento: instituicao.value.complemento,
+            bairro: instituicao.value.bairro,
+            cidade: instituicao.value.cidade,
+            uf: instituicao.value.sigla_estado
+        }
+        enderecoRascunho.value = { ...endereco.value }
+        fotoInstituicao.value = instituicao.value.foto
+        fotoInstituicaoRascunho.value = instituicao.value.foto
+
+        usuariosRascunho.value = funcionarios.map(normalizarFuncionario)
+        const funcionarioResponsavel = usuariosRascunho.value.find(usuario => usuario.tipo === 'Administrador')
+            ?? usuariosRascunho.value[0]
+        dadosResponsavel.value = funcionarioResponsavel ?? null
+        idResponsavel.value = funcionarioResponsavel?.id ?? null
+        responsavel.value = funcionarioResponsavel
+            ? {
+                nome: funcionarioResponsavel.nome,
+                cargo: funcionarioResponsavel.tipo,
+                cpf: funcionarioResponsavel.cpf ?? '',
+                telefone: funcionarioResponsavel.telefone ?? '',
+                email: funcionarioResponsavel.email ?? '',
+                nascimento: funcionarioResponsavel.data_nascimento
+            }
+            : { nome: '', cargo: '', cpf: '', telefone: '', email: '', nascimento: '' }
+        responsavelRascunho.value = { ...responsavel.value }
+    } catch (errorCarregamento) {
+        erro.value = errorCarregamento.message || 'Não foi possível carregar os dados da instituição.'
+    } finally {
+        carregando.value = false
+    }
+}
+
+onMounted(carregarDados)
+
+async function salvar() {
+    if (salvando.value) return
+    erro.value = ''
+    sucesso.value = ''
+    salvando.value = true
+    try {
+        const foto = arquivoFoto.value
+            ? await enviarImagemCloudinary(arquivoFoto.value)
+            : fotoInstituicaoRascunho.value || null
+        const dados = {
+            ...instituicaoRascunho.value,
+            ...enderecoRascunho.value,
+            sigla_estado: enderecoRascunho.value.uf,
+            numero: Number(enderecoRascunho.value.numero),
+            telefone: String(instituicaoRascunho.value.telefone ?? '').replace(/\D/g, ''),
+            foto
+        }
+        const resposta = await atualizarInstituicao(idInstituicao.value, dados)
+        if (!resposta?.status) throw new Error(resposta?.field || 'Não foi possível salvar os dados da instituição.')
+        instituicao.value = { ...instituicaoRascunho.value, telefone: dados.telefone, foto }
+        endereco.value = { ...enderecoRascunho.value }
+        fotoInstituicao.value = foto
+        arquivoFoto.value = null
+        instituicaoEditando.value = false
+        sucesso.value = 'Os dados da instituição foram atualizados.'
+    } catch (errorSalvar) {
+        erro.value = errorSalvar.message || 'Não foi possível salvar os dados da instituição.'
+    } finally {
+        salvando.value = false
+    }
+}
+
+async function removerUsuario(indice) {
+    const usuario = usuariosRascunho.value[indice]
+    if (!usuario || !window.confirm(`Remover o acesso de ${usuario.nome}?`)) return
+    erro.value = ''
+    try {
+        await excluirFuncionario(usuario.id)
+        usuariosRascunho.value.splice(indice, 1)
+        sucesso.value = 'O usuário foi removido.'
+    } catch (errorRemocao) {
+        erro.value = errorRemocao.message || 'Não foi possível remover o usuário.'
+    }
 }
 
 function abrirEditarInstituicao() {
     instituicaoRascunho.value = { ...instituicao.value }
+    enderecoRascunho.value = { ...endereco.value }
+    fotoInstituicaoRascunho.value = fotoInstituicao.value
     modalInstituicao.value = true
 }
 
 function abrirEditarResponsavel() {
     responsavelRascunho.value = { ...responsavel.value }
+    senhaResponsavel.value = ''
     modalResponsavel.value = true
 }
 
 function confirmarInstituicao() {
     instituicao.value = { ...instituicaoRascunho.value }
+    endereco.value = { ...enderecoRascunho.value }
+    fotoInstituicao.value = fotoInstituicaoRascunho.value
     modalInstituicao.value = false
 }
 
 function cancelarInstituicao() {
     instituicaoRascunho.value = { ...instituicao.value }
+    enderecoRascunho.value = { ...endereco.value }
+    fotoInstituicaoRascunho.value = fotoInstituicao.value
+    arquivoFoto.value = null
     modalInstituicao.value = false
 }
 
-function confirmarResponsavel() {
-    responsavel.value = { ...responsavelRascunho.value }
-    modalResponsavel.value = false
+async function confirmarResponsavel() {
+    erro.value = ''
+    if (!idResponsavel.value || !dadosResponsavel.value) {
+        erro.value = 'Não há um usuário responsável vinculado para editar.'
+        return
+    }
+    if (!senhaResponsavel.value) {
+        erro.value = 'Informe a senha nova do responsável para confirmar a atualização.'
+        return
+    }
+
+    try {
+        const dados = {
+            ...dadosResponsavel.value,
+            ...responsavelRascunho.value,
+            id_instituicao: Number(dadosResponsavel.value.id_instituicao ?? idInstituicao.value),
+            data_nascimento: String(responsavelRascunho.value.nascimento ?? '').slice(0, 10),
+            adm: Number(dadosResponsavel.value.adm) === 1 || dadosResponsavel.value.adm === true,
+            senha: senhaResponsavel.value,
+            telefone: String(responsavelRascunho.value.telefone ?? '').replace(/\D/g, '')
+        }
+        const resposta = await atualizarFuncionario(idResponsavel.value, dados)
+        if (!resposta?.status) throw new Error(resposta?.field || 'Não foi possível atualizar o responsável.')
+        responsavel.value = { ...responsavelRascunho.value }
+        dadosResponsavel.value = { ...dados, data_nascimento: dados.data_nascimento }
+        usuariosRascunho.value = usuariosRascunho.value.map(usuario =>
+            usuario.id === idResponsavel.value ? normalizarFuncionario(dadosResponsavel.value) : usuario
+        )
+        modalResponsavel.value = false
+        sucesso.value = 'Os dados do responsável foram atualizados.'
+    } catch (errorResponsavel) {
+        erro.value = errorResponsavel.message || 'Não foi possível atualizar o responsável.'
+    }
 }
 
 function cancelarResponsavel() {
     responsavelRascunho.value = { ...responsavel.value }
+    senhaResponsavel.value = ''
     modalResponsavel.value = false
 }
 
 function selecionarFoto(event) {
     const arquivo = event.target.files?.[0]
     if (!arquivo) return
-
     if (!['image/png', 'image/jpeg'].includes(arquivo.type)) {
+        erro.value = 'Selecione uma imagem PNG ou JPG.'
         event.target.value = ''
         return
     }
 
-    const leitor = new FileReader()
-    leitor.onload = () => {
-        fotoInstituicaoRascunho.value = String(leitor.result)
-    }
-    leitor.readAsDataURL(arquivo)
+    erro.value = ''
+    arquivoFoto.value = arquivo
+    fotoInstituicaoRascunho.value = URL.createObjectURL(arquivo)
 }
 
 function removerFoto() {
     fotoInstituicaoRascunho.value = ''
+    arquivoFoto.value = null
     if (seletorFoto.value) seletorFoto.value.value = ''
 }
 
 function abrirAdicionarUsuario() {
     usuarioIndiceEdicao.value = null
-    usuarioFormulario.value = { nome: '', email: '', cpf: '', telefone: '', senha: '', confirmarSenha: '', tipo: 'Operador' }
+    usuarioFormulario.value = {
+        nome: '', email: '', cpf: '', telefone: '', data_nascimento: '',
+        senha: '', confirmarSenha: '', tipo: 'Operador'
+    }
     mostrarSenha.value = false
     mostrarConfirmarSenha.value = false
     modalUsuario.value = true
@@ -135,43 +269,72 @@ function abrirAdicionarUsuario() {
 
 function abrirEditarUsuario(usuario, indice) {
     usuarioIndiceEdicao.value = indice
-    usuarioFormulario.value = { nome: usuario.nome, email: usuario.email }
+    usuarioFormulario.value = {
+        nome: usuario.nome,
+        email: usuario.email,
+        cpf: usuario.cpf ?? '',
+        telefone: usuario.telefone ?? '',
+        data_nascimento: usuario.data_nascimento ?? '',
+        senha: '',
+        confirmarSenha: '',
+        tipo: usuario.tipo
+    }
     modalUsuario.value = true
 }
 
-function salvarUsuario() {
-    const nome = usuarioFormulario.value.nome.trim()
-    const email = usuarioFormulario.value.email.trim()
-    if (!nome || !email) return
-
-    const iniciais = nome
-        .split(/\s+/)
-        .slice(0, 2)
-        .map(parte => parte[0])
-        .join('')
-        .toUpperCase()
-
-    if (usuarioIndiceEdicao.value === null) {
-        usuariosRascunho.value.push({
-            iniciais,
-            nome,
-            email,
-            tipo: usuarioFormulario.value.tipo,
-            ativo: true,
-        })
-    } else {
-        const usuario = usuariosRascunho.value[usuarioIndiceEdicao.value]
-        usuario.iniciais = iniciais
-        usuario.nome = nome
-        usuario.email = email
+async function salvarUsuario() {
+    if (carregandoUsuario.value) return
+    const formulario = usuarioFormulario.value
+    if (formulario.senha !== formulario.confirmarSenha) {
+        erro.value = 'As senhas do usuário não coincidem.'
+        return
+    }
+    if (formulario.senha.length < 8) {
+        erro.value = 'A senha deve ter pelo menos 8 caracteres.'
+        return
     }
 
-    modalUsuario.value = false
+    carregandoUsuario.value = true
+    erro.value = ''
+    try {
+        const dados = {
+            nome: formulario.nome.trim(),
+            email: formulario.email.trim(),
+            cpf: formulario.cpf.trim(),
+            telefone: formulario.telefone.replace(/\D/g, ''),
+            data_nascimento: formulario.data_nascimento,
+            id_instituicao: Number(idInstituicao.value),
+            adm: formulario.tipo === 'Administrador',
+            senha: formulario.senha
+        }
+        const resposta = usuarioIndiceEdicao.value === null
+            ? await cadastrarFuncionario(dados)
+            : await atualizarFuncionario(usuariosRascunho.value[usuarioIndiceEdicao.value].id, dados)
+        if (!resposta?.status) throw new Error(resposta?.field || 'Não foi possível salvar o usuário.')
+        await carregarDados()
+        modalUsuario.value = false
+        sucesso.value = usuarioIndiceEdicao.value === null
+            ? 'O usuário foi cadastrado.'
+            : 'O usuário foi atualizado.'
+    } catch (errorUsuario) {
+        erro.value = errorUsuario.message || 'Não foi possível salvar o usuário.'
+    } finally {
+        carregandoUsuario.value = false
+    }
 }
 </script>
 
 <template>
     <main class="min-h-full w-full bg-[#F8FAFC] p-[30px]">
+        <p v-if="carregando" class="mb-4 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500" role="status">
+            Carregando dados da instituição...
+        </p>
+        <p v-if="erro" class="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
+            {{ erro }}
+        </p>
+        <p v-if="sucesso" class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700" role="status">
+            {{ sucesso }}
+        </p>
         <section class="flex flex-col gap-[16px]">
             <article class="rounded-[10px] border border-[#E4E7EC] bg-white p-[20px]">
                 <header class="flex items-center justify-between pb-[14px]">
@@ -242,7 +405,7 @@ function salvarUsuario() {
 
                 <div class="mt-[12px] rounded-[7px] border border-[#E5E7EB] p-[14px]">
                 <div class="grid grid-cols-1 items-center gap-[12px] md:grid-cols-[70px_minmax(0,1fr)_minmax(0,1fr)]">
-                    <div class="flex h-[48px] w-[48px] items-center justify-center rounded-full bg-[#FFE7EA] text-[13px] font-semibold text-materna">RV</div>
+                    <div class="flex h-[48px] w-[48px] items-center justify-center rounded-full bg-[#FFE7EA] text-[13px] font-semibold text-materna">{{ iniciais(responsavel.nome) }}</div>
                     <label class="min-w-0 text-[9px] text-[#94A3B8]">Nome completo
                         <input v-model="responsavel.nome" :readonly="!responsavelEditando"
                             class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
@@ -259,7 +422,7 @@ function salvarUsuario() {
                             class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
                     </label>
                     <label class="text-[9px] text-[#94A3B8]">Data de nascimento
-                        <input v-model="responsavel.nascimento" :readonly="!responsavelEditando"
+                        <input v-model="responsavel.nascimento" type="date" :readonly="!responsavelEditando"
                             class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
                     </label>
                     <label class="text-[9px] text-[#94A3B8]">Cargo
@@ -349,9 +512,9 @@ function salvarUsuario() {
         </section>
 
         <div class="flex justify-end pt-[16px]">
-            <button type="button" @click="salvar"
-                class="h-[38px] w-[74px] rounded-[7px] bg-materna text-[12px] font-semibold text-white">
-                Salvar
+            <button type="button" :disabled="salvando" @click="salvar"
+                class="h-[38px] w-[120px] rounded-[7px] bg-materna text-[12px] font-semibold text-white disabled:cursor-wait disabled:opacity-60">
+                {{ salvando ? 'Salvando...' : 'Salvar alterações' }}
             </button>
         </div>
 
@@ -396,7 +559,7 @@ function salvarUsuario() {
                         <input v-model="responsavelRascunho.cpf" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
                     </label>
                     <label class="text-[10px] text-[#94A3B8]">Data de nascimento
-                        <input v-model="responsavelRascunho.nascimento" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
+                        <input v-model="responsavelRascunho.nascimento" type="date" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
                     </label>
                     <label class="text-[10px] text-[#94A3B8]">Telefone direto
                         <input v-model="responsavelRascunho.telefone" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
@@ -406,6 +569,9 @@ function salvarUsuario() {
                     </label>
                     <label class="text-[10px] text-[#94A3B8] md:col-span-2">E-mail corporativo
                         <input v-model="responsavelRascunho.email" type="email" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
+                    </label>
+                    <label class="text-[10px] text-[#94A3B8] md:col-span-2">Nova senha do responsável
+                        <input v-model="senhaResponsavel" type="password" minlength="8" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
                     </label>
                 </div>
                 <footer class="flex justify-end gap-[8px] border-t border-borda px-[20px] py-[14px]">
@@ -461,11 +627,25 @@ function salvarUsuario() {
                             </label>
                         </div>
 
-                        <template v-if="usuarioIndiceEdicao === null">
-                            <div class="grid grid-cols-1 gap-[14px] md:grid-cols-2">
-                                <label class="text-[13px] font-semibold text-[#374151]">Senha Provisória *
+                        <div class="grid grid-cols-1 gap-[14px] md:grid-cols-2">
+                            <label class="text-[13px] font-semibold text-[#374151]">Data de nascimento *
+                                <input v-model="usuarioFormulario.data_nascimento" type="date" required
+                                    class="mt-[8px] h-[50px] w-full rounded-[10px] border border-[#DCE2E8] px-[14px] text-[13px] font-normal text-[#475569] outline-none focus:border-materna" />
+                            </label>
+                            <label class="text-[13px] font-semibold text-[#374151]">Perfil de acesso *
+                                <select v-model="usuarioFormulario.tipo" required
+                                    class="mt-[8px] h-[50px] w-full rounded-[10px] border border-[#DCE2E8] bg-white px-[14px] text-[13px] font-normal text-[#475569] outline-none focus:border-materna">
+                                    <option value="Operador">Operador</option>
+                                    <option value="Administrador">Administrador</option>
+                                </select>
+                            </label>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-[14px] md:grid-cols-2">
+                                <label class="text-[13px] font-semibold text-[#374151]">
+                                    {{ usuarioIndiceEdicao === null ? 'Senha provisória *' : 'Nova senha *' }}
                                     <div class="relative mt-[8px]">
-                                        <input v-model="usuarioFormulario.senha" :type="mostrarSenha ? 'text' : 'password'" required
+                                        <input v-model="usuarioFormulario.senha" :type="mostrarSenha ? 'text' : 'password'" required minlength="8"
                                             class="h-[50px] w-full rounded-[10px] border border-[#DCE2E8] px-[14px] pr-[44px] text-[13px] font-normal text-[#475569] outline-none focus:border-materna" />
                                         <button type="button" @click="mostrarSenha = !mostrarSenha" class="absolute right-[14px] top-1/2 -translate-y-1/2 text-[#94A3B8]" aria-label="Mostrar senha">
                                             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -477,7 +657,7 @@ function salvarUsuario() {
                                 </label>
                                 <label class="text-[13px] font-semibold text-[#374151]">Confirmar Senha *
                                     <div class="relative mt-[8px]">
-                                        <input v-model="usuarioFormulario.confirmarSenha" :type="mostrarConfirmarSenha ? 'text' : 'password'" required
+                                        <input v-model="usuarioFormulario.confirmarSenha" :type="mostrarConfirmarSenha ? 'text' : 'password'" required minlength="8"
                                             class="h-[50px] w-full rounded-[10px] border border-[#DCE2E8] px-[14px] pr-[44px] text-[13px] font-normal text-[#475569] outline-none focus:border-materna" />
                                         <button type="button" @click="mostrarConfirmarSenha = !mostrarConfirmarSenha" class="absolute right-[14px] top-1/2 -translate-y-1/2 text-[#94A3B8]" aria-label="Mostrar confirmação de senha">
                                             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -487,19 +667,18 @@ function salvarUsuario() {
                                         </button>
                                     </div>
                                 </label>
-                            </div>
-                        </template>
+                        </div>
 
                     </div>
 
                     <footer class="mt-[24px] flex justify-end gap-[12px]">
                         <button type="button" @click="modalUsuario = false" class="h-[44px] rounded-[8px] border border-borda px-[24px] text-[13px] font-medium text-[#64748B]">Cancelar</button>
-                        <button type="submit" class="flex h-[44px] items-center gap-[8px] rounded-[8px] bg-materna px-[22px] text-[13px] font-semibold text-white">
+                        <button type="submit" :disabled="carregandoUsuario" class="flex h-[44px] items-center gap-[8px] rounded-[8px] bg-materna px-[22px] text-[13px] font-semibold text-white disabled:cursor-wait disabled:opacity-60">
                             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                 <path d="M8 14L2.5 3.5L5.5 5.5L8 1.5L10.5 5.5L13.5 3.5L8 14Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
                                 <path d="M8 6V11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
                             </svg>
-                            Salvar e Enviar Acesso
+                            {{ carregandoUsuario ? 'Salvando...' : 'Salvar usuário' }}
                         </button>
                     </footer>
                 </form>

@@ -1,45 +1,56 @@
-const Api_Url = import.meta.env.VITE_API_URL
+function obterBaseApi() {
+    const baseConfigurada = import.meta.env.VITE_API_URL
+    if (baseConfigurada) return baseConfigurada.replace(/\/+$/, '')
+
+    return `${window.location.protocol}//${window.location.hostname}:9090/v1/materna`
+}
 
 export async function requisicaoApi(endPoint, options = {}) {
-    try {
-        const token = localStorage.getItem('token')
+    const token = localStorage.getItem('token')
+    const headers = new Headers(options.headers)
 
-        const resposta = await fetch(`${Api_Url}/${endPoint}`, {
-            ...options,
-            headers: {
-                'Content-Type': 'application/json',
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                ...options.headers
-            }
-        })
+    if (token) headers.set('Authorization', `Bearer ${token}`)
 
-        const dados = await resposta.text()
-
-        if (!resposta.ok) {
-            console.error('Status:', resposta.status)
-            console.error('Resposta do backend:', dados)
-
-            let corpo = null
-            try {
-                corpo = dados ? JSON.parse(dados) : null
-            } catch {
-                corpo = null
-            }
-
-            const erro = new Error(`Erro na requisição: ${resposta.status}`)
-            erro.status = resposta.status
-            erro.corpo = corpo
-            throw erro
-        }
-
-        if (resposta.status === 204 || !dados) {
-            return null
-        }
-
-        return JSON.parse(dados)
-
-    } catch (error) {
-        console.error('Erro na requisição da API:', error)
-        throw error
+    if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json')
     }
+
+    let resposta
+    try {
+        resposta = await fetch(`${obterBaseApi()}/${endPoint.replace(/^\/+/, '')}`, {
+            ...options,
+            headers
+        })
+    } catch (error) {
+        const erro = new Error('Não foi possível conectar à API. Verifique sua conexão e tente novamente.')
+        erro.cause = error
+        throw erro
+    }
+
+    const texto = await resposta.text()
+    let dados = null
+
+    if (texto) {
+        try {
+            dados = JSON.parse(texto)
+        } catch {
+            dados = texto
+        }
+    }
+
+    if (!resposta.ok) {
+        const mensagem = typeof dados === 'object' && dados
+            ? dados.field || dados.message
+            : dados
+        const erro = new Error(mensagem || `Erro na requisição: ${resposta.status}`)
+        erro.status = resposta.status
+        erro.corpo = dados
+        if (resposta.status === 401 && token) {
+            localStorage.removeItem('token')
+            window.dispatchEvent(new Event('materna:unauthorized'))
+        }
+        throw erro
+    }
+
+    return dados
 }
