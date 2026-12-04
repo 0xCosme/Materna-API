@@ -10,17 +10,23 @@ const validarDados = async function (vinculo) {
         customMessage.ERROR_BAD_REQUEST.field = "[VINCULO] INVÁLIDO"
         return customMessage.ERROR_BAD_REQUEST
 
-    } else if (vinculo.id_doadora == undefined || vinculo.id_doadora == "" || vinculo.id_doadora == null || isNaN(vinculo.id_doadora) || vinculo.id_doadora < 1) {
-        customMessage.ERROR_BAD_REQUEST.field = "[ID_DOADORA] INVÁLIDO"
-        return customMessage.ERROR_BAD_REQUEST
-
-    } else if (vinculo.id_etapa == undefined || vinculo.id_etapa == "" || vinculo.id_etapa == null || isNaN(vinculo.id_etapa) || vinculo.id_etapa < 1) {
-        customMessage.ERROR_BAD_REQUEST.field = "[ID_ETAPA] INVÁLIDO"
-        return customMessage.ERROR_BAD_REQUEST
-
-    } else {
-        return false
     }
+
+    const camposObrigatorios = [
+        ["id_doadora", "ID_DOADORA"],
+        ["id_etapa", "ID_ETAPA"],
+        ["id_instituicao", "ID_INSTITUICAO"],
+        ["id_jornada", "ID_JORNADA"]
+    ]
+
+    for (const [campo, nome] of camposObrigatorios) {
+        if (!Number.isInteger(Number(vinculo[campo])) || Number(vinculo[campo]) < 1) {
+            customMessage.ERROR_BAD_REQUEST.field = `[${nome}] INVÁLIDO`
+            return customMessage.ERROR_BAD_REQUEST
+        }
+    }
+
+    return false
 }
 
 const validarDadosEncerramentoJornada = async function (dados) {
@@ -48,6 +54,8 @@ const tratarDados = async function (vinculo) {
 
     vinculo.id_doadora = Number(vinculo.id_doadora)
     vinculo.id_etapa = Number(vinculo.id_etapa)
+    vinculo.id_instituicao = Number(vinculo.id_instituicao)
+    vinculo.id_jornada = Number(vinculo.id_jornada)
 
     return vinculo
 }
@@ -90,6 +98,14 @@ const vincularEtapaDoadora = async function (vinculo, contentType) {
                 return customMessage.ERROR_NOT_FOUND
             }
 
+            if (
+                String(result.mensagem).toLowerCase().includes("conclua as etapas anteriores") ||
+                String(result.mensagem).toLowerCase().includes("ja concluiu ou encerrou")
+            ) {
+                customMessage.ERROR_CONFLICT.field = `[VINCULO] ${result.mensagem}`
+                return customMessage.ERROR_CONFLICT
+            }
+
             customMessage.ERROR_BAD_REQUEST.field = `[VINCULO] ${result.mensagem}`
             return customMessage.ERROR_BAD_REQUEST
         }
@@ -108,7 +124,7 @@ const atualizarDataConclusao = async function (id, dados, contentType) {
     const regexData = /^\d{4}-\d{2}-\d{2}$/
 
     try {
-        if (String(contentType).toUpperCase() != "APPLICATION/JSON") {
+        if (!String(contentType).toUpperCase().includes("APPLICATION/JSON")) {
             return customMessage.ERROR_CONTENT_TYPE
         }
 
@@ -140,6 +156,25 @@ const atualizarDataConclusao = async function (id, dados, contentType) {
         if (result.status === "etapa_repetivel") {
             customMessage.ERROR_CONFLICT.field =
                 "[CICLO] USE A ROTA DE CONCLUSÃO DE CICLOS PARA ETAPAS REPETÍVEIS"
+            return customMessage.ERROR_CONFLICT
+        }
+        if (result.status === "etapa_encerrada") {
+            customMessage.ERROR_CONFLICT.field = "[ETAPA] O VÍNCULO ESTÁ ENCERRADO"
+            return customMessage.ERROR_CONFLICT
+        }
+        if (result.status === "etapa_anterior_pendente") {
+            customMessage.ERROR_CONFLICT.field =
+                "[JORNADA] CONCLUA AS ETAPAS ANTERIORES ANTES DE AVANÇAR"
+            return customMessage.ERROR_CONFLICT
+        }
+        if (result.status === "documento_nao_aceito") {
+            customMessage.ERROR_CONFLICT.field =
+                "[DOCUMENTO] O DOCUMENTO DA ETAPA PRECISA SER ACEITO ANTES DA CONCLUSÃO"
+            return customMessage.ERROR_CONFLICT
+        }
+        if (result.status === "agendamento_nao_aceito") {
+            customMessage.ERROR_CONFLICT.field =
+                "[AGENDAMENTO] O AGENDAMENTO PRECISA SER ACEITO ANTES DA CONCLUSÃO"
             return customMessage.ERROR_CONFLICT
         }
 
@@ -213,7 +248,7 @@ const definirQuantidadeCiclos = async function (id, dados, contentType) {
     }
 }
 
-const concluirCiclo = async function (id) {
+const concluirCiclo = async function (id, dados) {
     let customMessage = JSON.parse(JSON.stringify(configMessages))
 
     try {
@@ -222,8 +257,16 @@ const concluirCiclo = async function (id) {
             customMessage.ERROR_BAD_REQUEST.field = "[ID] INVÁLIDO (deve ser um número inteiro maior que 0)"
             return customMessage.ERROR_BAD_REQUEST
         }
+        if (!dados || !Number.isInteger(dados.ciclo_esperado) || dados.ciclo_esperado < 1) {
+            customMessage.ERROR_BAD_REQUEST.field =
+                "[CICLO_ESPERADO] INVÁLIDO (informe o total de ciclos exibido no aplicativo)"
+            return customMessage.ERROR_BAD_REQUEST
+        }
 
-        const result = await EtapaDoadoraDAO.concluirCicloJornadaDoacao(id)
+        const result = await EtapaDoadoraDAO.concluirCicloJornadaDoacao(
+            id,
+            dados.ciclo_esperado
+        )
         if (!result) {
             return customMessage.ERROR_INTERNAL_SERVER_MODEL
         }
@@ -237,6 +280,17 @@ const concluirCiclo = async function (id) {
         if (result.status === "sem_ciclos") {
             customMessage.ERROR_CONFLICT.field =
                 "[CICLO] QUANTIDADE NÃO DEFINIDA OU TODOS OS CICLOS JÁ FORAM CONCLUÍDOS"
+            return customMessage.ERROR_CONFLICT
+        }
+        if (result.status === "etapa_anterior_pendente") {
+            customMessage.ERROR_CONFLICT.field =
+                "[JORNADA] CONCLUA AS ETAPAS ANTERIORES ANTES DE AVANÇAR"
+            return customMessage.ERROR_CONFLICT
+        }
+        if (result.status === "ciclo_alterado") {
+            customMessage.ERROR_CONFLICT.field =
+                "[CICLO] A ETAPA FOI ATUALIZADA; RECARREGUE A JORNADA ANTES DE TENTAR NOVAMENTE"
+            customMessage.ERROR_CONFLICT.response = { ciclo: result.ciclo }
             return customMessage.ERROR_CONFLICT
         }
 
@@ -342,11 +396,61 @@ const cancelarJornadaDoacao = async function (id, dados, contentType) {
     }
 }
 
+const finalizarExecucaoJornada = async function (idDoadora, dados, contentType) {
+    let customMessage = JSON.parse(JSON.stringify(configMessages))
+
+    try {
+        idDoadora = Number(idDoadora)
+        if (!Number.isInteger(idDoadora) || idDoadora <= 0) {
+            customMessage.ERROR_BAD_REQUEST.field = "[ID_DOADORA] INVÁLIDO"
+            return customMessage.ERROR_BAD_REQUEST
+        }
+        if (!String(contentType).toUpperCase().includes("APPLICATION/JSON")) {
+            return customMessage.ERROR_CONTENT_TYPE
+        }
+        if (
+            !dados ||
+            !Number.isInteger(dados.id_jornada) || dados.id_jornada <= 0 ||
+            !Number.isInteger(dados.id_instituicao) || dados.id_instituicao <= 0
+        ) {
+            customMessage.ERROR_BAD_REQUEST.field =
+                "[JORNADA/INSTITUIÇÃO] INVÁLIDAS (informe IDs inteiros positivos)"
+            return customMessage.ERROR_BAD_REQUEST
+        }
+
+        const result = await EtapaDoadoraDAO.finalizarExecucaoJornada(
+            idDoadora,
+            dados.id_jornada,
+            dados.id_instituicao
+        )
+
+        if (!result) return customMessage.ERROR_INTERNAL_SERVER_MODEL
+        if (["doadora_nao_encontrada", "jornada_nao_encontrada", "execucao_nao_encontrada"].includes(result.status)) {
+            return customMessage.ERROR_NOT_FOUND
+        }
+        if (result.status === "etapas_pendentes") {
+            customMessage.ERROR_CONFLICT.field =
+                "[JORNADA] AINDA EXISTEM ETAPAS OBRIGATÓRIAS OU VÍNCULOS PENDENTES"
+            return customMessage.ERROR_CONFLICT
+        }
+
+        customMessage.DEFAULT_MESSAGE.status = customMessage.SUCCESS_UPDATE_ITEM.status
+        customMessage.DEFAULT_MESSAGE.status_code = customMessage.SUCCESS_UPDATE_ITEM.status_code
+        customMessage.DEFAULT_MESSAGE.message = "Execução da jornada encerrada; histórico preservado."
+        customMessage.DEFAULT_MESSAGE.response = result
+        return customMessage.DEFAULT_MESSAGE
+    } catch (error) {
+        console.error(error)
+        return customMessage.ERROR_INTERNAL_SERVER_CONTROLLER
+    }
+}
+
 module.exports = {
     vincularEtapaDoadora,
     atualizarDataConclusao,
     definirQuantidadeCiclos,
     cancelarJornadaDoacao,
     concluirCiclo,
-    listarJornadasAtivasPorDoadora
+    listarJornadasAtivasPorDoadora,
+    finalizarExecucaoJornada
 }

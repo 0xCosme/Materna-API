@@ -16,16 +16,16 @@ import Jornada from '@/views/Jornada.vue'
 
 import Login from '@/views/Login.vue'
 import { createRouter, createWebHistory } from 'vue-router'
+// não colocar login ainda pois está sendo feito no momento
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [{
       path: '/',
       component: LayoutPrincipal,
-      meta: { requiresAuth: true },
       children: [
       {
       path: '',
-      redirect: '/dashboard',
+      redirect: '/login',
     },
     {
       path: 'dashboard',
@@ -102,20 +102,6 @@ const router = createRouter({
     }
 
   ],
-})
-
-router.beforeEach((to) => {
-  const possuiSessao = Boolean(localStorage.getItem('token'))
-
-  if (to.matched.some((rota) => rota.meta.requiresAuth) && !possuiSessao) {
-    return { path: '/login', query: { redirect: to.fullPath } }
-  }
-
-  if (to.path === '/login' && possuiSessao) {
-    return '/dashboard'
-  }
-
-  return true
 })
 
 export default router

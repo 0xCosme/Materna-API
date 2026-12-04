@@ -1,63 +1,66 @@
-import { requisicaoApi } from './api'
+import { requisicaoApi } from "./api"
 
-function interpretarJornadas(valor) {
-    if (typeof valor !== 'string') return Array.isArray(valor) ? valor : []
-    try {
-        const jornadas = JSON.parse(valor)
-        return Array.isArray(jornadas) ? jornadas : []
-    } catch (error) {
-        throw new Error('A API retornou uma lista de jornadas inválida.', { cause: error })
-    }
-}
+export async function cadastrarInstituicao(dados){
 
-export async function cadastrarInstituicao(dados) {
-    return requisicaoApi('instituicao', {
+    const resposta = await requisicaoApi('instituicao',{
         method: 'POST',
-        body: JSON.stringify(dados)
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(dados),
     })
+
+    return resposta
 }
 
-export async function buscarInstituicao() {
-    const resposta = await requisicaoApi('instituicao/me')
-    const instituicoes = resposta?.response?.instituicao
-    const instituicao = Array.isArray(instituicoes) ? instituicoes[0] ?? null : instituicoes ?? null
-    if (instituicao) instituicao.jornadas = interpretarJornadas(instituicao.jornadas)
-    return instituicao
+export async function buscarMinhaInstituicao() {
+    const resposta = await requisicaoApi('instituicao/me', {}, true)
+
+    console.log('Resposta completa da instituição:', resposta)
+
+    if (!resposta || !resposta.status) return null
+
+    const dados = resposta.response.instituicao
+
+    return Array.isArray(dados) ? dados[0] : dados
 }
 
 export async function atualizarInstituicao(id, dados) {
-    return requisicaoApi(`instituicao/${id}`, {
+    const resposta = await requisicaoApi(`instituicao/${id}`, {
         method: 'PUT',
-        body: JSON.stringify(dados)
-    })
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(dados),
+    }, true)
+
+    console.log('Resposta ao atualizar instituição:', resposta)
+
+    return resposta
 }
 
-export async function listarFuncionarios() {
-    try {
-        const resposta = await requisicaoApi('funcionario/instituicao/me')
-        const funcionarios = resposta?.response?.funcionario
-        if (!funcionarios) return []
-        return Array.isArray(funcionarios) ? funcionarios : [funcionarios]
-    } catch (error) {
-        if (error.status === 404) return []
-        throw error
+
+
+export async function listarDoadorasInstituicao() {
+    const instituicao = await buscarMinhaInstituicao()
+
+    console.log('Instituição identificada:', instituicao)
+
+    if (!instituicao?.id) {
+        console.error('Não foi possível identificar a instituição.')
+        return []
     }
+
+    const resposta = await requisicaoApi(
+        `instituicao/${instituicao.id}/doadoras`,
+        {},
+        true
+    )
+
+    console.log('Resposta das doadoras:', resposta)
+
+    if (!resposta || !resposta.status) return []
+
+    return resposta.response?.doadoras ?? []
 }
 
-export async function cadastrarFuncionario(dados) {
-    return requisicaoApi('funcionario', {
-        method: 'POST',
-        body: JSON.stringify(dados)
-    })
-}
-
-export async function atualizarFuncionario(id, dados) {
-    return requisicaoApi(`funcionario/${id}`, {
-        method: 'PUT',
-        body: JSON.stringify(dados)
-    })
-}
-
-export async function removerFuncionario(id) {
-    return requisicaoApi(`funcionario/${id}`, { method: 'DELETE' })
-}

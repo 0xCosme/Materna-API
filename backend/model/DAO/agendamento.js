@@ -66,6 +66,7 @@ const selectAllAgendamentos = async function (idInstituicao = null) {
         const sql = `
             SELECT
                 ag.id AS id_agendamento,
+                jd.id AS id_vinculo,
                 ch.dia AS data_agendamento,
                 ch.horario,
                 d.nome AS nome_doadora,
@@ -145,6 +146,7 @@ const selectAgendamentosPorDoadora = async function (idDoadora) {
         let sql = `
             SELECT
                 ag.id AS id_agendamento,
+                jd.id AS id_vinculo,
                 ch.dia AS data_agendamento,
                 ch.horario,
                 d.nome AS nome_doadora,

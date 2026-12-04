@@ -1,99 +1,129 @@
+
 <script setup>
 defineProps({
-    titulo:String,
+    titulo: String,
     descricao: String,
     informacoes: Array,
-
     progresso: Boolean,
     etapaAtual: Number,
     quantidadeEtapas: Number,
-
-    dadosFooter:Array
+    dadosFooter: Array
 })
 </script>
 
 <template>
-    <div class="relative flex min-h-screen flex-1 flex-col bg-[#df7880] px-7">
+    <div class="relative flex min-h-0 w-full flex-col
+    bg-[#df7880] px-5 py-6
+    lg:h-screen lg:min-h-screen lg:flex-1 lg:px-7 lg:py-0">
 
-        <!--header-->
-        <div class="absolute top-4 left-10 flex items-center gap-2 mt-8 px-5">
-            <img 
-            src="@/assets/logoMaterna.svg" 
-            alt="logo" 
-            class="w-16 h-16 object-contain">
+        <!-- Header -->
+        <div class="flex items-center gap-2
+        lg:absolute lg:top-4 lg:left-10 lg:mt-8 lg:px-5">
+
+            <img
+                src="@/assets/logoMaterna.svg"
+                alt="logo"
+                class="h-12 w-12 object-contain lg:h-16 lg:w-16"
+            >
 
             <div>
-                <h1 class="text-[17px] font-bold text-[#ffffff] -600">
+                <h1 class="text-[17px] font-bold text-white">
                     Materna
                 </h1>
-                <p class="text-[#ffffff] text-sm">
-                    Painelinstitucional
+
+                <p class="text-sm text-white">
+                    Painel institucional
                 </p>
             </div>
         </div>
 
-        <!--Informação-->
-        <div class="mt-40 mb-8 w-full min-w-0 px-10">
-            <h2 class="text-[40px] font-bold leading-10 text left
-            text-white whitespace-pre-line mb-5">
+        <!-- Informação -->
+        <div class="mt-8 mb-6 w-full min-w-0
+        lg:mt-40 lg:mb-8 lg:px-10">
+
+            <h2 class="mb-4 text-2xl font-bold leading-tight
+            text-white whitespace-pre-line
+            sm:text-3xl lg:text-[40px] lg:leading-10">
+
                 {{ titulo }}
+
             </h2>
 
-            <p class="mt-1 text-[18px] text-white whitespace-pre-line">
+            <p class="mt-1 text-sm text-white whitespace-pre-line
+            sm:text-base lg:text-[18px]">
+
                 {{ descricao }}
+
             </p>
-        </div> 
+        </div>
 
-        <!-- Set-->
-        <div class="mt-0 w-full pl-10
-        flex flex-col items-start gap-2 ">
-            <div 
-            v-for="texto in informacoes"
-            :key="texto"
-            class="flex items-center gap-3">
+        <!-- Informações -->
+        <div class="flex w-full flex-col items-start gap-2
+        lg:pl-10">
 
-                <div class="flex h-8 w-8 shrink-0 items-center 
+            <div
+                v-for="texto in informacoes"
+                :key="texto"
+                class="flex items-center gap-3"
+            >
+
+                <div class="flex h-8 w-8 shrink-0 items-center
                 justify-center rounded-full bg-white/30">
-                    <img 
-                    src="/src/assets/telaLogin/Seta.svg" 
-                    alt="Seta" 
-                    class="h-3 w-3 shrink-0 object-contain gap-3">
+
+                    <img
+                        src="/src/assets/telaLogin/Seta.svg"
+                        alt="Seta"
+                        class="h-3 w-3 object-contain"
+                    >
+
                 </div>
 
-                <p class="text-[15px] leading-9 text-white ">
+                <p class="text-sm leading-6 text-white sm:text-[15px]
+                lg:leading-9">
+
                     {{ texto }}
+
                 </p>
+
             </div>
         </div>
 
-        <!-- Barra de progresso-->
-        <div class="w-full px-10 mt-40">
-            <div class="h-px w-170 bg-white/20 mb-8"></div>
-            <div class="h-2 w-170 rounded-full bg-black/20 ">
-                <div class="h-2 w-[25%] rounded-full bg-white">
-                </div>
+        <!-- Barra de progresso -->
+        <div class="mt-8 w-full lg:mt-40 lg:px-10">
+
+            <div class="mb-8 h-px w-full bg-white/20"></div>
+
+            <div class="h-2 w-full rounded-full bg-black/20">
+
+                <div class="h-2 w-[25%] rounded-full bg-white"></div>
+
             </div>
         </div>
 
-        <div class="w-full px-10 mt-40">
-            <div class="h-px w-170 bg-white/20 mb-16 "></div>
+        <!-- Linha inferior -->
+        <div class="mt-8 w-full lg:mt-40 lg:px-10">
+
+            <div class="mb-8 h-px w-full bg-white/20"></div>
+
         </div>
 
         <!-- Footer -->
-        <div class="absolute bottom-6 left-6 right-3">
-            <div class="flex w-full justify-between items-center" 
-            :class="{
-                'justify-center': dadosFooter?.length === 1,
-                'justify-between': dadosFooter?.length ===2
-            }">
-            <p 
-            v-for="item in dadosFooter"
-            :key="item" 
-            class="text-xs text-white tracking-wide px-10">
-            {{ item }}
-            </p>
+       <div class="mt-auto w-full pb-6">
+
+            <div
+            class="flex w-full flex-row items-center justify-between gap-2">
+
+                <p
+                    v-for="item in dadosFooter"
+                    :key="item"
+                    class="px-2 text-[10px] tracking-wide
+                    text-white sm:text-xs lg:px-10"
+                >
+                    {{ item }}
+                </p>
+
             </div>
         </div>
-    </div>
 
+    </div>
 </template>

@@ -103,7 +103,7 @@ create table tbl_instituicao(
     nome 		        varchar (100)           not null,
     cnpj 		        varchar (30)            not null,
     email            	varchar(255)            not null,
-    foto                varchar(255)            not null,
+    foto                varchar(255),
 
     id_coleta           int                     not null,
     id_endereco         int                     not null,
@@ -265,6 +265,7 @@ create table tbl_etapa(
 create table tbl_jornada_doacao(
 	id 			            int                     not null primary key auto_increment,
     ciclo                   int                     not null,
+    id_execucao             int                     not null default 1,
 
     data_conclusao          date,
     encerrado               boolean                 not null default false,

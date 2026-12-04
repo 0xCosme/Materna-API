@@ -82,7 +82,7 @@ const enviarDocumento = async function (idJornadaDoacao, dados, contentType) {
     let customMessage = JSON.parse(JSON.stringify(configMessages))
 
     try {
-        if (String(contentType).toUpperCase() == "APPLICATION/JSON") {
+        if (String(contentType).toUpperCase().includes("APPLICATION/JSON")) {
             let documentoDoadora = {
                 ...dados,
                 id_jornada_doacao: idJornadaDoacao
@@ -100,6 +100,18 @@ const enviarDocumento = async function (idJornadaDoacao, dados, contentType) {
             let result = await documentoDoadoraDAO.insertDocumentoDoadora(documentoDoadora)
             if (result === null) {
                 return customMessage.ERROR_NOT_FOUND
+            } else if (result?.erro === "etapa_nao_solicita_documento") {
+                customMessage.ERROR_CONFLICT.field =
+                    "[DOCUMENTO] A ETAPA NÃO SOLICITA ENVIO DE DOCUMENTO"
+                return customMessage.ERROR_CONFLICT
+            } else if (result?.erro === "etapa_encerrada") {
+                customMessage.ERROR_CONFLICT.field =
+                    "[DOCUMENTO] A ETAPA JÁ FOI ENCERRADA"
+                return customMessage.ERROR_CONFLICT
+            } else if (result?.erro === "documento_ativo_existente") {
+                customMessage.ERROR_CONFLICT.field =
+                    "[DOCUMENTO] JÁ EXISTE UM DOCUMENTO PENDENTE OU ACEITO PARA ESTA ETAPA"
+                return customMessage.ERROR_CONFLICT
             } else if (result) {
                 documentoDoadora.id_documento = result.id_documento
                 documentoDoadora.id_status_documento = result.id_status_documento
@@ -136,6 +148,10 @@ const aceitarDocumento = async function (idDocumento) {
         let result = await documentoDoadoraDAO.aceitarDocumentoDoadora(idDocumento)
         if (result === null) {
             return customMessage.ERROR_NOT_FOUND
+        } else if (result?.status === "ja_finalizado") {
+            customMessage.ERROR_CONFLICT.field =
+                "[DOCUMENTO] ESTE DOCUMENTO JÁ FOI RECUSADO E NÃO PODE SER ACEITO"
+            return customMessage.ERROR_CONFLICT
         } else if (!result) {
             return customMessage.ERROR_INTERNAL_SERVER_MODEL_DOCUMENTO_DOADORA
         }
@@ -159,7 +175,7 @@ const recusarDocumento = async function (idDocumento, dados, contentType) {
     let customMessage = JSON.parse(JSON.stringify(configMessages))
 
     try {
-        if (String(contentType).toUpperCase() == "APPLICATION/JSON") {
+        if (String(contentType).toUpperCase().includes("APPLICATION/JSON")) {
             let validar = await validarDadosRecusa(idDocumento, dados)
             if (validar) {
                 return validar
@@ -174,6 +190,10 @@ const recusarDocumento = async function (idDocumento, dados, contentType) {
 
             if (result === null) {
                 return customMessage.ERROR_NOT_FOUND
+            } else if (result?.status === "ja_finalizado") {
+                customMessage.ERROR_CONFLICT.field =
+                    "[DOCUMENTO] ESTE DOCUMENTO JÁ FOI FINALIZADO"
+                return customMessage.ERROR_CONFLICT
             } else if (result) {
                 customMessage.DEFAULT_MESSAGE.status = customMessage.SUCCESS_UPDATE_ITEM.status
                 customMessage.DEFAULT_MESSAGE.status_code = customMessage.SUCCESS_UPDATE_ITEM.status_code

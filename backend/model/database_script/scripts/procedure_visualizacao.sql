@@ -1,3 +1,5 @@
+DROP PROCEDURE IF EXISTS procdoadorainstituicao;
+
 DELIMITER $$
 
 CREATE PROCEDURE procdoadorainstituicao (
@@ -48,7 +50,7 @@ BEGIN
                         FROM tbl_jornada_doacao jd
                         WHERE jd.id_doadora = dj.id_doadora
                           AND jd.id_jornada = dj.id_jornada
-                          AND jd.encerrado  = FALSE
+                          AND jd.id_execucao = dj.id_execucao
                     ),
 
                     # NUMERO DE ETAPAS TOTAL DA JORNADA
@@ -63,6 +65,7 @@ BEGIN
                         SELECT JSON_ARRAYAGG(
                             JSON_OBJECT(
                                 'id_jornada_doacao', jd.id,
+                                'id_execucao',       jd.id_execucao,
                                 'id_etapa',          e.id,
                                 'titulo',            e.titulo,
                                 'ordem',             e.ordem,
@@ -74,10 +77,14 @@ BEGIN
                                         JSON_OBJECT(
                                             'id',            dd.id,
                                             'documento',     dd.documento,
-                                            'motivo_recusa', dd.motivo_recusa
+                                            'motivo_recusa', dd.motivo_recusa,
+                                            'id_status_documento', dd.id_status_documento,
+                                            'status',        status_documento.status
                                         )
                                     )
                                     FROM tbl_documento_doadora dd
+                                    INNER JOIN tbl_status_documento_doadora AS status_documento
+                                        ON status_documento.id = dd.id_status_documento
                                     WHERE dd.id_jornada_doacao = jd.id
                                 ), JSON_ARRAY()),
 
@@ -101,7 +108,7 @@ BEGIN
                         JOIN tbl_etapa e ON e.id = jd.id_etapa
                         WHERE jd.id_doadora = dj.id_doadora
                           AND jd.id_jornada = dj.id_jornada
-                          AND jd.encerrado  = FALSE
+                          AND jd.id_execucao = dj.id_execucao
                     ), JSON_ARRAY()),
 
                     # ETAPAS QUE FALTAM (da jornada, sem registro da doadora)
@@ -123,7 +130,7 @@ BEGIN
                               FROM tbl_jornada_doacao jx
                               WHERE jx.id_doadora = dj.id_doadora
                                 AND jx.id_etapa   = ef.id
-                                AND jx.encerrado  = FALSE
+                                AND jx.id_execucao = dj.id_execucao
                           )
                     ), JSON_ARRAY())
                 )
@@ -131,10 +138,17 @@ BEGIN
         ), JSON_ARRAY()) AS doadoras
 
     FROM (
-        SELECT DISTINCT id_doadora, id_jornada
-        FROM tbl_jornada_doacao
-        WHERE id_instituicao = p_id_instituicao
-          AND encerrado = FALSE
+        SELECT DISTINCT atual.id_doadora, atual.id_jornada, atual.id_execucao
+        FROM tbl_jornada_doacao AS atual
+        WHERE atual.id_instituicao = p_id_instituicao
+          AND atual.encerrado = FALSE
+          AND atual.id_execucao = (
+              SELECT MAX(mais_recente.id_execucao)
+              FROM tbl_jornada_doacao AS mais_recente
+              WHERE mais_recente.id_doadora = atual.id_doadora
+                AND mais_recente.id_jornada = atual.id_jornada
+                AND mais_recente.id_instituicao = atual.id_instituicao
+          )
     ) dj
     JOIN tbl_doadora d   ON d.id  = dj.id_doadora
     JOIN tbl_jornada j   ON j.id  = dj.id_jornada

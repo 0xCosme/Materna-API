@@ -3,7 +3,7 @@ module.exports = {
       // ⚠️ ALTERAÇÃO: Define o cliente como 'mysql2'
       client: 'mysql2',
       connection: {
-        host: 'database',
+        host: 'localhost',
         user: 'root', // Substitua pelo seu usuário
         password: '12345678', // Substitua pela sua senha
         database: 'db_tech_bridge_materna',

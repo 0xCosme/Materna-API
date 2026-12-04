@@ -337,9 +337,9 @@ DELIMITER ;
 ############################################################################################################################3
 
 #PROCIDURE RESPONSAVEL POR ATUALIZAR UM AGENDAMENTO PRA ACEITO OU RECUSADO
-DROP PROCEDURE IF EXISTS procatualizaragendamento;
-
 DELIMITER $$
+
+DROP PROCEDURE IF EXISTS procatualizaragendamento$$
 
 CREATE PROCEDURE procatualizaragendamento (
     IN p_id_agendamento         INT,
@@ -348,24 +348,24 @@ CREATE PROCEDURE procatualizaragendamento (
 )
 BEGIN
     DECLARE v_id_cadastro_horario INT;
-    DECLARE v_id_status_atual     INT;
+    DECLARE v_id_status_atual INT;
     DECLARE v_id_doadora_agendamento INT;
-    DECLARE v_disponivel          BOOLEAN;
+    DECLARE v_data_conclusao DATE;
+    DECLARE v_encerrado BOOLEAN;
+    DECLARE v_is_agendavel BOOLEAN;
+    DECLARE v_disponivel BOOLEAN;
 
-    # Ids dos status (Pendente = 1, Aceito = 2, Recusado = 3)
-    DECLARE v_id_status_pendente  INT DEFAULT 1;
-    DECLARE v_id_status_aceito    INT DEFAULT 2;
-    DECLARE v_id_status_recusado  INT DEFAULT 3;
+    DECLARE v_id_status_pendente INT DEFAULT 1;
+    DECLARE v_id_status_aceito INT DEFAULT 2;
+    DECLARE v_id_status_recusado INT DEFAULT 3;
     DECLARE v_id_status_cancelado INT DEFAULT 4;
 
-    # Se qualquer erro acontecer, desfaz tudo
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
         RESIGNAL;
     END;
 
-    # Aceita transições para Aceito, Recusado ou Cancelado
     IF p_id_status_agendamento NOT IN (
         v_id_status_aceito,
         v_id_status_recusado,
@@ -377,12 +377,25 @@ BEGIN
 
     START TRANSACTION;
 
-    # Busca o agendamento (trava a linha)
-    SELECT ag.id_cadastro_horario, ag.id_status_agendamento, jd.id_doadora
-    INTO   v_id_cadastro_horario, v_id_status_atual, v_id_doadora_agendamento
+    SELECT
+        ag.id_cadastro_horario,
+        ag.id_status_agendamento,
+        jd.id_doadora,
+        jd.data_conclusao,
+        jd.encerrado,
+        etapa.is_agendavel
+    INTO
+        v_id_cadastro_horario,
+        v_id_status_atual,
+        v_id_doadora_agendamento,
+        v_data_conclusao,
+        v_encerrado,
+        v_is_agendavel
     FROM tbl_agendamento AS ag
     INNER JOIN tbl_jornada_doacao AS jd
         ON jd.id = ag.id_jornada_doacao
+    INNER JOIN tbl_etapa AS etapa
+        ON etapa.id = jd.id_etapa
     WHERE ag.id = p_id_agendamento
     FOR UPDATE;
 
@@ -391,15 +404,28 @@ BEGIN
         SET MESSAGE_TEXT = 'Erro: agendamento nao encontrado.';
     END IF;
 
-    IF p_id_status_agendamento = v_id_status_aceito THEN
-
-        # Aceite e recusa so podem ocorrer enquanto o agendamento estiver pendente
+    IF p_id_status_agendamento = v_id_status_aceito
+       AND v_id_status_atual = v_id_status_aceito THEN
+        DO 0; -- retry idempotente
+    ELSEIF p_id_status_agendamento = v_id_status_recusado
+       AND v_id_status_atual = v_id_status_recusado THEN
+        DO 0; -- retry idempotente
+    ELSEIF p_id_status_agendamento = v_id_status_aceito THEN
         IF v_id_status_atual <> v_id_status_pendente THEN
             SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Erro: so e possivel alterar agendamentos pendentes.';
         END IF;
 
-        # Trava o horario e confere se ainda esta disponivel
+        IF v_is_agendavel = FALSE THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Erro: a etapa agendada nao permite agendamento.';
+        END IF;
+
+        IF v_data_conclusao IS NOT NULL OR v_encerrado = TRUE THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Erro: a etapa deste agendamento ja foi encerrada.';
+        END IF;
+
         SELECT disponivel INTO v_disponivel
         FROM tbl_cadastro_horario
         WHERE id = v_id_cadastro_horario
@@ -410,7 +436,6 @@ BEGIN
             SET MESSAGE_TEXT = 'Erro: este horario nao esta mais disponivel.';
         END IF;
 
-        # Aceita e deixa o horario indisponivel
         UPDATE tbl_agendamento
         SET id_status_agendamento = v_id_status_aceito
         WHERE id = p_id_agendamento;
@@ -418,54 +443,44 @@ BEGIN
         UPDATE tbl_cadastro_horario
         SET disponivel = FALSE
         WHERE id = v_id_cadastro_horario;
-
     ELSEIF p_id_status_agendamento = v_id_status_recusado THEN
-
         IF v_id_status_atual <> v_id_status_pendente THEN
             SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Erro: so e possivel alterar agendamentos pendentes.';
         END IF;
 
-        # Recusa (o horario continua disponivel)
         UPDATE tbl_agendamento
         SET id_status_agendamento = v_id_status_recusado
         WHERE id = p_id_agendamento;
-
     ELSE
-
         IF p_id_doadora IS NULL OR p_id_doadora <> v_id_doadora_agendamento THEN
             SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Erro: agendamento nao encontrado.';
         END IF;
 
-        IF v_id_status_atual NOT IN (v_id_status_pendente, v_id_status_aceito) THEN
+        IF v_id_status_atual = v_id_status_cancelado THEN
+            DO 0; -- retry idempotente após validar a doadora
+        ELSEIF v_id_status_atual NOT IN (v_id_status_pendente, v_id_status_aceito) THEN
             SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Erro: somente agendamentos pendentes ou aceitos podem ser cancelados.';
+        ELSE
+
+            UPDATE tbl_agendamento
+            SET id_status_agendamento = v_id_status_cancelado
+            WHERE id = p_id_agendamento;
+
+            IF v_id_status_atual = v_id_status_aceito THEN
+                UPDATE tbl_cadastro_horario
+                SET disponivel = TRUE
+                WHERE id = v_id_cadastro_horario;
+            END IF;
         END IF;
-
-        UPDATE tbl_agendamento
-        SET id_status_agendamento = v_id_status_cancelado
-        WHERE id = p_id_agendamento;
-
-        IF v_id_status_atual = v_id_status_aceito THEN
-            UPDATE tbl_cadastro_horario
-            SET disponivel = TRUE
-            WHERE id = v_id_cadastro_horario;
-        END IF;
-
     END IF;
 
     COMMIT;
-
-    # Retorno de sucesso
-    SELECT 200 AS codigo,
-           'Agendamento atualizado com sucesso' AS mensagem,
-           p_id_agendamento AS id_agendamento;
 END$$
 
 DELIMITER ;
-############################################################################################
-
 DROP PROCEDURE IF EXISTS procaceitardocumentodoadora;
 DROP PROCEDURE IF EXISTS procrecusardocumentodoadora;
 

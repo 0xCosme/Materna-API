@@ -1758,7 +1758,7 @@ paths:
       tags:
       - Vínculo Etapa-Doadora
       summary: Conclui um ciclo da etapa repetível
-      description: Decrementa em um o campo ciclo do mesmo vínculo e grava a data de conclusão. Marca o vínculo como encerrado quando não restarem ciclos.
+      description: Decrementa em um o campo ciclo do mesmo vínculo somente se ciclo_esperado ainda corresponder ao valor atual, evitando decrementar novamente após retry. Marca o vínculo como encerrado quando não restarem ciclos.
       parameters:
       - name: id
         in: path
@@ -1767,15 +1767,27 @@ paths:
         schema:
           type: integer
           format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - ciclo_esperado
+              properties:
+                ciclo_esperado:
+                  type: integer
+                  minimum: 1
       responses:
         '200':
           description: Ciclo concluído
         '400':
-          description: ID ou etapa inválida
+          description: ID, etapa ou ciclo esperado inválido
         '404':
           description: Vínculo não encontrado
         '409':
-          description: Quantidade de ciclos não definida ou todos os ciclos já concluídos
+          description: Quantidade não definida, etapas anteriores pendentes ou ciclo alterado desde a leitura do mobile
         '500':
           description: Erro interno do servidor (controller/model)
   /v1/materna/vinculo-etapa-doadora/{id}:
@@ -3253,6 +3265,11 @@ components:
         id_agendamento:
           type: integer
           example: 10
+        id_vinculo:
+          type: integer
+          nullable: true
+          description: ID do registro em tbl_jornada_doacao associado ao agendamento; null quando não identificável
+          example: 123
         data_agendamento:
           type: string
           format: date

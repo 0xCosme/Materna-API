@@ -548,6 +548,13 @@ DELIMITER $$
         OUT p_id_jornada_doacao INT
     )
     BEGIN
+        DECLARE v_id_doadora INT;
+        DECLARE v_ordem INT;
+        DECLARE v_is_repetivel BOOLEAN;
+        DECLARE v_id_execucao INT DEFAULT 0;
+        DECLARE v_id_existente INT DEFAULT NULL;
+        DECLARE v_etapas_anteriores_pendentes INT DEFAULT 0;
+
         # Se qualquer erro acontecer, desfaz tudo
         DECLARE EXIT HANDLER FOR SQLEXCEPTION
         BEGIN
@@ -561,35 +568,122 @@ DELIMITER $$
             SET MESSAGE_TEXT = 'Erro: doadora nao encontrada.';
         END IF;
 
-        # Etapa existe?
-        IF NOT EXISTS (SELECT 1 FROM tbl_etapa WHERE id = p_id_etapa) THEN
+        # Serializa a criação de vínculos para impedir duplicações concorrentes.
+        SELECT id
+        INTO v_id_doadora
+        FROM tbl_doadora
+        WHERE id = p_id_doadora
+        FOR UPDATE;
+
+        # A etapa, jornada e instituição precisam pertencer umas às outras.
+        IF NOT EXISTS (
+            SELECT 1
+            FROM tbl_etapa AS etapa
+            INNER JOIN tbl_jornada AS jornada
+                ON jornada.id = etapa.id_jornada
+            WHERE etapa.id = p_id_etapa
+              AND jornada.id = p_id_jornada
+              AND jornada.id_instituicao = p_id_instituicao
+        ) THEN
             SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'Erro: etapa nao encontrada.';
+            SET MESSAGE_TEXT = 'Erro: etapa, jornada ou instituicao nao correspondem.';
         END IF;
 
-        # Instituicao existe?
-        IF NOT EXISTS (SELECT 1 FROM tbl_instituicao WHERE id = p_id_instituicao) THEN
-            SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'Erro: instituicao nao encontrada.';
+        SELECT ordem, is_repetivel
+        INTO v_ordem, v_is_repetivel
+        FROM tbl_etapa
+        WHERE id = p_id_etapa;
+
+        SELECT COALESCE(MAX(id_execucao), 0)
+        INTO v_id_execucao
+        FROM tbl_jornada_doacao
+        WHERE id_doadora = p_id_doadora
+          AND id_instituicao = p_id_instituicao
+          AND id_jornada = p_id_jornada;
+
+        IF v_id_execucao = 0 THEN
+            SET v_id_execucao = 1;
+        ELSEIF NOT EXISTS (
+            SELECT 1
+            FROM tbl_jornada_doacao
+            WHERE id_doadora = p_id_doadora
+              AND id_instituicao = p_id_instituicao
+              AND id_jornada = p_id_jornada
+              AND id_execucao = v_id_execucao
+              AND encerrado = FALSE
+        ) THEN
+            SET v_id_execucao = v_id_execucao + 1;
         END IF;
 
-        # Jornada existe?
-        IF NOT EXISTS (SELECT 1 FROM tbl_jornada WHERE id = p_id_jornada) THEN
-            SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'Erro: jornada nao encontrada.';
+        SELECT MAX(id)
+        INTO v_id_existente
+        FROM tbl_jornada_doacao
+        WHERE id_doadora = p_id_doadora
+          AND id_etapa = p_id_etapa
+          AND id_instituicao = p_id_instituicao
+          AND id_jornada = p_id_jornada
+          AND id_execucao = v_id_execucao
+          AND encerrado = FALSE
+          AND (v_is_repetivel = TRUE OR data_conclusao IS NULL);
+
+        IF v_id_existente IS NOT NULL THEN
+            SELECT id INTO v_id_existente
+            FROM tbl_jornada_doacao
+            WHERE id = v_id_existente
+            FOR UPDATE;
+            SET p_id_jornada_doacao = v_id_existente;
+        ELSE
+            IF EXISTS (
+                SELECT 1
+                FROM tbl_jornada_doacao
+                WHERE id_doadora = p_id_doadora
+                  AND id_etapa = p_id_etapa
+                  AND id_instituicao = p_id_instituicao
+                  AND id_jornada = p_id_jornada
+                  AND id_execucao = v_id_execucao
+            ) THEN
+                SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'Erro: a doadora ja concluiu ou encerrou esta etapa.';
+            END IF;
+
+            SELECT COUNT(*)
+            INTO v_etapas_anteriores_pendentes
+            FROM tbl_etapa AS anterior
+            WHERE anterior.id_jornada = p_id_jornada
+              AND (
+                anterior.ordem < v_ordem
+                OR (anterior.ordem = v_ordem AND anterior.id < p_id_etapa)
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM tbl_jornada_doacao AS vinculo_anterior
+                WHERE vinculo_anterior.id_doadora = p_id_doadora
+                  AND vinculo_anterior.id_etapa = anterior.id
+                  AND vinculo_anterior.id_instituicao = p_id_instituicao
+                  AND vinculo_anterior.id_jornada = p_id_jornada
+                  AND vinculo_anterior.id_execucao = v_id_execucao
+                  AND (
+                    (anterior.is_repetivel = TRUE AND vinculo_anterior.encerrado = TRUE)
+                    OR (
+                        anterior.is_repetivel = FALSE
+                        AND vinculo_anterior.data_conclusao IS NOT NULL
+                        AND vinculo_anterior.encerrado = FALSE
+                    )
+                  )
+              );
+
+            IF v_etapas_anteriores_pendentes > 0 THEN
+                SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'Erro: conclua as etapas anteriores antes de criar este vinculo.';
+            END IF;
+
+            INSERT INTO tbl_jornada_doacao
+                (ciclo, data_conclusao, id_etapa, id_doadora, id_instituicao, id_jornada, id_execucao)
+            VALUES
+                (IF(v_is_repetivel, 0, 1), NULL, p_id_etapa, p_id_doadora, p_id_instituicao, p_id_jornada, v_id_execucao);
+
+            SET p_id_jornada_doacao = LAST_INSERT_ID();
         END IF;
-
-        START TRANSACTION;
-
-        # Ciclo sempre 1 e sem data de conclusao
-        INSERT INTO tbl_jornada_doacao
-            (ciclo, data_conclusao, id_etapa, id_doadora, id_instituicao, id_jornada)
-        VALUES
-            (1, NULL, p_id_etapa, p_id_doadora, p_id_instituicao, p_id_jornada);
-
-        SET p_id_jornada_doacao = LAST_INSERT_ID();
-
-        COMMIT;
     END$$
 
 DELIMITER ;
@@ -598,6 +692,8 @@ DELIMITER ;
 
 
 # PROCIDURE RESPONSAVLE POR SOLICITAR AGENDAMENTO
+DROP PROCEDURE IF EXISTS procagendar;
+
 DELIMITER $$
 
 CREATE PROCEDURE procagendar (
@@ -610,6 +706,11 @@ CREATE PROCEDURE procagendar (
 )
 BEGIN
     DECLARE v_is_agendavel  BOOLEAN;
+    DECLARE v_data_conclusao DATE;
+    DECLARE v_encerrado     BOOLEAN;
+    DECLARE v_id_etapa      INT;
+    DECLARE v_id_etapa_horario INT;
+    DECLARE v_agendamento_ativo INT DEFAULT 0;
     DECLARE v_disponivel    BOOLEAN;
 
     # Se qualquer erro acontecer, desfaz tudo
@@ -619,14 +720,18 @@ BEGIN
         RESIGNAL;
     END;
 
-    START TRANSACTION;
-
     # A etapa da doadora e agendavel?
-    SELECT e.is_agendavel
-    INTO   v_is_agendavel
+    IF p_id_status_agendamento <> 1 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Erro: novos agendamentos devem iniciar como pendentes.';
+    END IF;
+
+    SELECT e.is_agendavel, jd.data_conclusao, jd.encerrado, jd.id_etapa
+    INTO v_is_agendavel, v_data_conclusao, v_encerrado, v_id_etapa
     FROM tbl_jornada_doacao jd
     JOIN tbl_etapa e ON e.id = jd.id_etapa
-    WHERE jd.id = p_id_jornada_doacao;
+    WHERE jd.id = p_id_jornada_doacao
+    FOR UPDATE;
 
     IF v_is_agendavel IS NULL THEN
         SIGNAL SQLSTATE '45000'
@@ -638,9 +743,27 @@ BEGIN
         SET MESSAGE_TEXT = 'Erro: esta etapa nao permite agendamento.';
     END IF;
 
+    IF v_data_conclusao IS NOT NULL OR v_encerrado = TRUE THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Erro: a etapa deste agendamento ja foi encerrada.';
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_agendamento_ativo
+    FROM tbl_agendamento AS ag
+    INNER JOIN tbl_status_agendamento AS status
+        ON status.id = ag.id_status_agendamento
+    WHERE ag.id_jornada_doacao = p_id_jornada_doacao
+      AND LOWER(status.status) IN ('pendente', 'aceito');
+
+    IF v_agendamento_ativo > 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Erro: esta etapa ja possui um agendamento ativo.';
+    END IF;
+
     # O horario existe e esta disponivel?
-    SELECT disponivel
-    INTO   v_disponivel
+    SELECT disponivel, id_etapa
+    INTO v_disponivel, v_id_etapa_horario
     FROM tbl_cadastro_horario
     WHERE id = p_id_cadastro_horario
     FOR UPDATE;
@@ -648,6 +771,11 @@ BEGIN
     IF v_disponivel IS NULL THEN
         SIGNAL SQLSTATE '45000'
         SET MESSAGE_TEXT = 'Erro: horario nao encontrado.';
+    END IF;
+
+    IF v_id_etapa_horario <> v_id_etapa THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Erro: o horario nao pertence a etapa agendada.';
     END IF;
 
     IF v_disponivel = FALSE THEN
@@ -662,16 +790,7 @@ BEGIN
         (p_id_jornada_doacao, p_id_cadastro_horario, p_id_status_agendamento);
 
     SET p_id_agendamento = LAST_INSERT_ID();
-
-    COMMIT;
-
-    # Retorno de sucesso
-    SELECT 200 AS codigo,
-           'Agendamento realizado com sucesso' AS mensagem,
-           p_id_agendamento AS id_agendamento;
 END$$
 
 DELIMITER ;
 ##############################################################################################################
-
-

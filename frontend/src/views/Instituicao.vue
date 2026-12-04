@@ -1,267 +1,402 @@
 <script setup>
+import { urlDaImagem } from '@/composable/urlDaImagem'
+import { atualizarFuncionario, buscarFuncionariosInstituicao, cadastrarFuncionario } from '@/services/funcionarioService'
+import { buscarMinhaInstituicao, atualizarInstituicao } from '@/services/instituicaoService'
 import { onMounted, ref } from 'vue'
-import {
-    atualizarFuncionario,
-    atualizarInstituicao,
-    buscarInstituicao,
-    cadastrarFuncionario,
-    listarFuncionarios,
-    removerFuncionario as excluirFuncionario
-} from '@/services/instituicaoService'
-import { enviarImagemCloudinary } from '@/services/cloudinaryService'
 
-const instituicaoEditando = ref(false)
-const responsavelEditando = ref(false)
-const carregando = ref(true)
-const salvando = ref(false)
-const erro = ref('')
-const sucesso = ref('')
-const idInstituicao = ref(null)
-const idResponsavel = ref(null)
-const dadosResponsavel = ref(null)
-const instituicao = ref({})
-const responsavel = ref({})
-const endereco = ref({})
-const enderecoRascunho = ref({})
+const carregandoCEP = ref(false)
+const erroCEP = ref('')
 const modalInstituicao = ref(false)
 const modalResponsavel = ref(false)
 const modalUsuario = ref(false)
-const usuarioIndiceEdicao = ref(null)
-const usuarioFormulario = ref({
-    nome: '', email: '', cpf: '', telefone: '', data_nascimento: '',
-    senha: '', confirmarSenha: '', tipo: 'Operador'
+const idColeta = ref(null)
+
+const senhaResponsavel = ref('')
+const confirmarSenhaResponsavel = ref('')
+const mostrarSenhaResponsavel = ref(false)
+const mostrarConfirmarSenhaResponsavel = ref(false)
+
+const {
+    campoArquivo,
+    arquivoImagem,
+    previewImagem,
+    receberImagem,
+    enviarImagem
+} = urlDaImagem()
+
+const instituicao = ref({
+    id: null,
+    nome: '',
+    cnpj: '',
+    telefone: '',
+    email: '',
 })
+
+const instituicaoRascunho = ref({ ...instituicao.value })
+
+const responsavel = ref({
+    id: null,
+    nome: '',
+    cargo: '',
+    cpf: '',
+    telefone: '',
+    email: '',
+    nascimento: '',
+})
+
+const responsavelRascunho = ref({ ...responsavel.value })
+
+const endereco = ref({
+    cep: '',
+    logradouro: '',
+    numero: '',
+    complemento: '',
+    bairro: '',
+    cidade: '',
+    uf: '',
+})
+
+const enderecoRascunho = ref({ ...endereco.value })
+
+const fotoInstituicaoRascunho = ref('')
+const seletorFoto = ref(null)
+
+const usuarios = ref([])
+const usuariosRascunho = ref([])
+
+const usuarioIndiceEdicao = ref(null)
+
+const usuarioFormulario = ref({
+    nome: '',
+    email: '',
+    cpf: '',
+    telefone: '',
+    data_nascimento: '',
+    senha: '',
+    confirmarSenha: '',
+    tipo: 'Ativo',
+})
+
 const mostrarSenha = ref(false)
 const mostrarConfirmarSenha = ref(false)
-const usuariosRascunho = ref([])
-const instituicaoRascunho = ref({})
-const responsavelRascunho = ref({})
-const fotoInstituicao = ref('')
-const fotoInstituicaoRascunho = ref('')
-const arquivoFoto = ref(null)
-const seletorFoto = ref(null)
-const carregandoUsuario = ref(false)
-const senhaResponsavel = ref('')
 
-function iniciais(nome = '') {
-    return nome.split(/\s+/).filter(Boolean).slice(0, 2).map(parte => parte[0]).join('').toUpperCase()
-}
+async function carregarInstituicao() {
+    const dados = await buscarMinhaInstituicao()
 
-function normalizarFuncionario(funcionario) {
-    return {
-        ...funcionario,
-        iniciais: iniciais(funcionario.nome),
-        tipo: Number(funcionario.adm) === 1 || funcionario.adm === true ? 'Administrador' : 'Operador',
-        ativo: true,
-        data_nascimento: String(funcionario.data_nascimento ?? '').slice(0, 10)
+    if (!dados) {
+        console.error('Não foi possível carregar os dados da instituição.')
+        return
     }
+
+    idColeta.value = dados.id_coleta
+
+    instituicao.value = {
+        id: dados.id,
+        nome: dados.nome ?? '',
+        cnpj: dados.cnpj ?? '',
+        telefone: dados.telefone ?? '',
+        email: dados.email ?? '',
+    }
+
+    instituicaoRascunho.value = { ...instituicao.value }
+
+    endereco.value = {
+        cep: formatarCEP(dados.cep),
+        logradouro: dados.logradouro ?? '',
+        numero: dados.numero ?? '',
+        complemento: dados.complemento ?? '',
+        bairro: dados.bairro ?? '',
+        cidade: dados.cidade ?? '',
+        uf: dados.sigla_estado ?? '',
+    }
+
+    enderecoRascunho.value = { ...endereco.value }
+
+    fotoInstituicaoRascunho.value = dados.foto ?? ''
 }
 
-async function carregarDados() {
-    carregando.value = true
-    erro.value = ''
+async function carregarFuncionarios() {
+    const dados = await buscarFuncionariosInstituicao()
+
+    console.log('Funcionários da instituição:', dados)
+
+    usuarios.value = dados.map(funcionario => {
+        const nome = funcionario.nome ?? ''
+
+        const iniciais = nome
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map(parte => parte[0])
+            .join('')
+            .toUpperCase()
+
+        return {
+            id: funcionario.id,
+            iniciais,
+            nome,
+            email: funcionario.email ?? '',
+            tipo: Number(funcionario.adm) === 1
+                ? 'Administrador'
+                : 'Ativo',
+        }
+    })
+
+    usuariosRascunho.value = usuarios.value.map(usuario => ({ ...usuario }))
+
+    
+    const principal = dados.find(
+        funcionario => Number(funcionario.adm) === 1
+    )
+    console.log('Data original da API:', principal?.data_nascimento)
+    if (!principal) return
+
+    const dataNascimento = principal.data_nascimento
+        ? new Date(principal.data_nascimento).toLocaleDateString('pt-BR', {
+            timeZone: 'UTC'
+        })
+        : ''
+
+    responsavel.value = {
+        id: principal.id,
+        nome: principal.nome ?? '',
+        email: principal.email ?? '',
+        telefone: principal.telefone ?? '',
+        cpf: principal.cpf ?? '',
+        nascimento: dataNascimento,
+        cargo: 'Administrador',
+    }
+    console.log('Data exibida no formulário:', responsavel.value.nascimento)
+    responsavelRascunho.value = { ...responsavel.value }
+}
+
+onMounted(() => {
+    carregarInstituicao()
+    carregarFuncionarios()
+})
+
+function formatarCEP(valor) {
+    return String(valor ?? '')
+        .replace(/\D/g, '')
+        .slice(0, 8)
+        .replace(/^(\d{5})(\d)/, '$1-$2')
+}
+
+async function buscarEnderecoPorCEP() {
+    const cep = enderecoRascunho.value.cep.replace(/\D/g, '')
+
+    erroCEP.value = ''
+
+    if (cep.length !== 8) return
+
+    carregandoCEP.value = true
+
     try {
-        const [dadosInstituicao, funcionarios] = await Promise.all([
-            buscarInstituicao(),
-            listarFuncionarios()
-        ])
-        if (!dadosInstituicao?.id) throw new Error('A instituição vinculada à sessão não foi encontrada.')
+        const resposta = await fetch(
+            `https://viacep.com.br/ws/${cep}/json/`
+        )
 
-        idInstituicao.value = dadosInstituicao.id
-        instituicao.value = {
-            nome: dadosInstituicao.nome ?? '',
-            cnpj: dadosInstituicao.cnpj ?? '',
-            telefone: dadosInstituicao.telefone ?? '',
-            email: dadosInstituicao.email ?? '',
-            foto: dadosInstituicao.foto ?? '',
-            id_coleta: Number(dadosInstituicao.id_coleta),
-            cep: dadosInstituicao.cep ?? '',
-            logradouro: dadosInstituicao.logradouro ?? '',
-            numero: dadosInstituicao.numero ?? '',
-            complemento: dadosInstituicao.complemento ?? '',
-            bairro: dadosInstituicao.bairro ?? '',
-            cidade: dadosInstituicao.cidade ?? '',
-            sigla_estado: dadosInstituicao.sigla_estado ?? ''
+        if (!resposta.ok) {
+            throw new Error('Não foi possível consultar o CEP.')
         }
-        instituicaoRascunho.value = { ...instituicao.value }
-        endereco.value = {
-            cep: instituicao.value.cep,
-            logradouro: instituicao.value.logradouro,
-            numero: instituicao.value.numero,
-            complemento: instituicao.value.complemento,
-            bairro: instituicao.value.bairro,
-            cidade: instituicao.value.cidade,
-            uf: instituicao.value.sigla_estado
-        }
-        enderecoRascunho.value = { ...endereco.value }
-        fotoInstituicao.value = instituicao.value.foto
-        fotoInstituicaoRascunho.value = instituicao.value.foto
 
-        usuariosRascunho.value = funcionarios.map(normalizarFuncionario)
-        const funcionarioResponsavel = usuariosRascunho.value.find(usuario => usuario.tipo === 'Administrador')
-            ?? usuariosRascunho.value[0]
-        dadosResponsavel.value = funcionarioResponsavel ?? null
-        idResponsavel.value = funcionarioResponsavel?.id ?? null
-        responsavel.value = funcionarioResponsavel
-            ? {
-                nome: funcionarioResponsavel.nome,
-                cargo: funcionarioResponsavel.tipo,
-                cpf: funcionarioResponsavel.cpf ?? '',
-                telefone: funcionarioResponsavel.telefone ?? '',
-                email: funcionarioResponsavel.email ?? '',
-                nascimento: funcionarioResponsavel.data_nascimento
-            }
-            : { nome: '', cargo: '', cpf: '', telefone: '', email: '', nascimento: '' }
-        responsavelRascunho.value = { ...responsavel.value }
-    } catch (errorCarregamento) {
-        erro.value = errorCarregamento.message || 'Não foi possível carregar os dados da instituição.'
+        const dados = await resposta.json()
+
+        console.log('Resposta do ViaCEP:', dados)
+
+        if (dados.erro) {
+            throw new Error('CEP não encontrado.')
+        }
+
+        enderecoRascunho.value.logradouro = dados.logradouro ?? ''
+        enderecoRascunho.value.bairro = dados.bairro ?? ''
+        enderecoRascunho.value.cidade = dados.localidade ?? ''
+        enderecoRascunho.value.uf = dados.uf ?? ''
+
+    } catch (erro) {
+        console.error('Erro ao consultar CEP:', erro)
+        erroCEP.value = erro.message || 'Não foi possível localizar esse CEP.'
     } finally {
-        carregando.value = false
+        carregandoCEP.value = false
     }
 }
 
-onMounted(carregarDados)
+function atualizarCEP(event) {
+    enderecoRascunho.value.cep = formatarCEP(event.target.value)
+    buscarEnderecoPorCEP()
+}
+
+function formatarCNPJ(valor) {
+    return String(valor ?? '')
+        .replace(/\D/g, '')
+        .slice(0, 14)
+        .replace(/^(\d{2})(\d)/, '$1.$2')
+        .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+        .replace(/\.(\d{3})(\d)/, '.$1/$2')
+        .replace(/(\d{4})(\d)/, '$1-$2')
+}
 
 async function salvar() {
-    if (salvando.value) return
-    erro.value = ''
-    sucesso.value = ''
-    salvando.value = true
+    if (!instituicao.value.id) {
+        alert('Não foi possível identificar a instituição.')
+        return
+    }
+
+    let foto = fotoInstituicaoRascunho.value
+
+if (arquivoImagem.value) {
     try {
-        const foto = arquivoFoto.value
-            ? await enviarImagemCloudinary(arquivoFoto.value)
-            : fotoInstituicaoRascunho.value || null
-        const dados = {
-            ...instituicaoRascunho.value,
-            ...enderecoRascunho.value,
-            sigla_estado: enderecoRascunho.value.uf,
-            numero: Number(enderecoRascunho.value.numero),
-            telefone: String(instituicaoRascunho.value.telefone ?? '').replace(/\D/g, ''),
-            foto
+        foto = await enviarImagem()
+
+        if (!foto) {
+            alert('Não foi possível enviar a foto.')
+            return
         }
-        const resposta = await atualizarInstituicao(idInstituicao.value, dados)
-        if (!resposta?.status) throw new Error(resposta?.field || 'Não foi possível salvar os dados da instituição.')
-        instituicao.value = { ...instituicaoRascunho.value, telefone: dados.telefone, foto }
-        endereco.value = { ...enderecoRascunho.value }
-        fotoInstituicao.value = foto
-        arquivoFoto.value = null
-        instituicaoEditando.value = false
-        sucesso.value = 'Os dados da instituição foram atualizados.'
-    } catch (errorSalvar) {
-        erro.value = errorSalvar.message || 'Não foi possível salvar os dados da instituição.'
-    } finally {
-        salvando.value = false
+    } catch (erro) {
+        console.error('Erro ao enviar imagem:', erro)
+        alert('Não foi possível enviar a foto.')
+        return
     }
 }
 
-async function removerUsuario(indice) {
-    const usuario = usuariosRascunho.value[indice]
-    if (!usuario || !window.confirm(`Remover o acesso de ${usuario.nome}?`)) return
-    erro.value = ''
-    try {
-        await excluirFuncionario(usuario.id)
-        usuariosRascunho.value.splice(indice, 1)
-        sucesso.value = 'O usuário foi removido.'
-    } catch (errorRemocao) {
-        erro.value = errorRemocao.message || 'Não foi possível remover o usuário.'
+    const dadosInstituicao = {
+        nome: instituicaoRascunho.value.nome,
+        cnpj: instituicaoRascunho.value.cnpj,
+        telefone: instituicaoRascunho.value.telefone.replace(/\D/g, ''),
+        email: instituicaoRascunho.value.email,
+        foto: foto,
+        id_coleta: idColeta.value,
+
+        cep: enderecoRascunho.value.cep,
+        logradouro: enderecoRascunho.value.logradouro,
+        numero: enderecoRascunho.value.numero,
+        complemento: enderecoRascunho.value.complemento,
+        bairro: enderecoRascunho.value.bairro,
+        cidade: enderecoRascunho.value.cidade,
+        sigla_estado: enderecoRascunho.value.uf,
+    }
+console.log('DADOS DA INSTITUIÇÃO:', instituicao.value)
+console.log('ID DA COLETA:', idColeta.value)
+console.log('ENDEREÇO ENVIADO:', {
+    cep: enderecoRascunho.value.cep,
+    logradouro: enderecoRascunho.value.logradouro,
+    numero: enderecoRascunho.value.numero,
+    bairro: enderecoRascunho.value.bairro,
+    cidade: enderecoRascunho.value.cidade,
+    uf: enderecoRascunho.value.uf
+})
+console.log('PAYLOAD COMPLETO:', dadosInstituicao)
+    const resposta = await atualizarInstituicao(
+        instituicao.value.id,
+        dadosInstituicao
+    )
+
+    if (!resposta || !resposta.status) {
+        console.error('Erro ao atualizar instituição:', resposta)
+        alert('Não foi possível atualizar os dados da instituição.')
+        return
+    }
+
+    fotoInstituicaoRascunho.value = foto
+    arquivoImagem.value = null
+
+    if (campoArquivo.value) {
+        campoArquivo.value.value = ''
+    }
+
+    instituicao.value = { ...instituicaoRascunho.value }
+    endereco.value = { ...enderecoRascunho.value }
+
+    alert('Dados da instituição atualizados com sucesso!')
+
+    if (resposta && resposta.status) {
+        window.location.reload()
     }
 }
 
 function abrirEditarInstituicao() {
     instituicaoRascunho.value = { ...instituicao.value }
-    enderecoRascunho.value = { ...endereco.value }
-    fotoInstituicaoRascunho.value = fotoInstituicao.value
     modalInstituicao.value = true
-}
-
-function abrirEditarResponsavel() {
-    responsavelRascunho.value = { ...responsavel.value }
-    senhaResponsavel.value = ''
-    modalResponsavel.value = true
 }
 
 function confirmarInstituicao() {
     instituicao.value = { ...instituicaoRascunho.value }
-    endereco.value = { ...enderecoRascunho.value }
-    fotoInstituicao.value = fotoInstituicaoRascunho.value
     modalInstituicao.value = false
 }
 
 function cancelarInstituicao() {
     instituicaoRascunho.value = { ...instituicao.value }
-    enderecoRascunho.value = { ...endereco.value }
-    fotoInstituicaoRascunho.value = fotoInstituicao.value
-    arquivoFoto.value = null
     modalInstituicao.value = false
 }
 
-async function confirmarResponsavel() {
-    erro.value = ''
-    if (!idResponsavel.value || !dadosResponsavel.value) {
-        erro.value = 'Não há um usuário responsável vinculado para editar.'
-        return
-    }
-    if (!senhaResponsavel.value) {
-        erro.value = 'Informe a senha nova do responsável para confirmar a atualização.'
-        return
-    }
+function abrirEditarResponsavel() {
+    responsavelRascunho.value = { ...responsavel.value }
 
-    try {
-        const dados = {
-            ...dadosResponsavel.value,
-            ...responsavelRascunho.value,
-            id_instituicao: Number(dadosResponsavel.value.id_instituicao ?? idInstituicao.value),
-            data_nascimento: String(responsavelRascunho.value.nascimento ?? '').slice(0, 10),
-            adm: Number(dadosResponsavel.value.adm) === 1 || dadosResponsavel.value.adm === true,
-            senha: senhaResponsavel.value,
-            telefone: String(responsavelRascunho.value.telefone ?? '').replace(/\D/g, '')
-        }
-        const resposta = await atualizarFuncionario(idResponsavel.value, dados)
-        if (!resposta?.status) throw new Error(resposta?.field || 'Não foi possível atualizar o responsável.')
-        responsavel.value = { ...responsavelRascunho.value }
-        dadosResponsavel.value = { ...dados, data_nascimento: dados.data_nascimento }
-        usuariosRascunho.value = usuariosRascunho.value.map(usuario =>
-            usuario.id === idResponsavel.value ? normalizarFuncionario(dadosResponsavel.value) : usuario
-        )
-        modalResponsavel.value = false
-        sucesso.value = 'Os dados do responsável foram atualizados.'
-    } catch (errorResponsavel) {
-        erro.value = errorResponsavel.message || 'Não foi possível atualizar o responsável.'
-    }
+    senhaResponsavel.value = ''
+    confirmarSenhaResponsavel.value = ''
+
+    mostrarSenhaResponsavel.value = false
+    mostrarConfirmarSenhaResponsavel.value = false
+
+    modalResponsavel.value = true
+}
+
+function confirmarResponsavel() {
+    responsavel.value = { ...responsavelRascunho.value }
+    modalResponsavel.value = false
 }
 
 function cancelarResponsavel() {
     responsavelRascunho.value = { ...responsavel.value }
+
     senhaResponsavel.value = ''
+    confirmarSenhaResponsavel.value = ''
+
+    mostrarSenhaResponsavel.value = false
+    mostrarConfirmarSenhaResponsavel.value = false
+
     modalResponsavel.value = false
 }
 
 function selecionarFoto(event) {
     const arquivo = event.target.files?.[0]
     if (!arquivo) return
+
     if (!['image/png', 'image/jpeg'].includes(arquivo.type)) {
-        erro.value = 'Selecione uma imagem PNG ou JPG.'
+        alert('Selecione uma imagem PNG ou JPG.')
         event.target.value = ''
         return
     }
 
-    erro.value = ''
-    arquivoFoto.value = arquivo
-    fotoInstituicaoRascunho.value = URL.createObjectURL(arquivo)
+    receberImagem(arquivo)
 }
 
 function removerFoto() {
     fotoInstituicaoRascunho.value = ''
-    arquivoFoto.value = null
-    if (seletorFoto.value) seletorFoto.value.value = ''
+    arquivoImagem.value = null
+
+    if (campoArquivo.value) {
+        campoArquivo.value.value = ''
+    }
+}
+function removerUsuario(indice) {
+    usuariosRascunho.value.splice(indice, 1)
 }
 
 function abrirAdicionarUsuario() {
     usuarioIndiceEdicao.value = null
+
     usuarioFormulario.value = {
-        nome: '', email: '', cpf: '', telefone: '', data_nascimento: '',
-        senha: '', confirmarSenha: '', tipo: 'Operador'
+        nome: '',
+        email: '',
+        cpf: '',
+        telefone: '',
+        data_nascimento: '',
+        senha: '',
+        confirmarSenha: '',
+        tipo: 'Ativo',
     }
+
     mostrarSenha.value = false
     mostrarConfirmarSenha.value = false
     modalUsuario.value = true
@@ -269,72 +404,128 @@ function abrirAdicionarUsuario() {
 
 function abrirEditarUsuario(usuario, indice) {
     usuarioIndiceEdicao.value = indice
+
     usuarioFormulario.value = {
         nome: usuario.nome,
         email: usuario.email,
         cpf: usuario.cpf ?? '',
         telefone: usuario.telefone ?? '',
-        data_nascimento: usuario.data_nascimento ?? '',
         senha: '',
         confirmarSenha: '',
-        tipo: usuario.tipo
+        tipo: usuario.tipo,
     }
+
     modalUsuario.value = true
 }
 
 async function salvarUsuario() {
-    if (carregandoUsuario.value) return
-    const formulario = usuarioFormulario.value
-    if (formulario.senha !== formulario.confirmarSenha) {
-        erro.value = 'As senhas do usuário não coincidem.'
-        return
-    }
-    if (formulario.senha.length < 8) {
-        erro.value = 'A senha deve ter pelo menos 8 caracteres.'
+    const nome = usuarioFormulario.value.nome.trim()
+    const email = usuarioFormulario.value.email.trim()
+    const cpf = formatarCPF(usuarioFormulario.value.cpf)
+    const telefone = usuarioFormulario.value.telefone.replace(/\D/g, '')
+
+    if (!nome || !email || !cpf || !telefone) {
+        alert('Preencha todos os campos obrigatórios.')
         return
     }
 
-    carregandoUsuario.value = true
-    erro.value = ''
-    try {
-        const dados = {
-            nome: formulario.nome.trim(),
-            email: formulario.email.trim(),
-            cpf: formulario.cpf.trim(),
-            telefone: formulario.telefone.replace(/\D/g, ''),
-            data_nascimento: formulario.data_nascimento,
-            id_instituicao: Number(idInstituicao.value),
-            adm: formulario.tipo === 'Administrador',
-            senha: formulario.senha
+    const iniciais = nome
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(parte => parte[0])
+        .join('')
+        .toUpperCase()
+
+    if (usuarioIndiceEdicao.value === null) {
+
+        if (!usuarioFormulario.value.data_nascimento) {
+            alert('Informe a data de nascimento.')
+            return
         }
-        const resposta = usuarioIndiceEdicao.value === null
-            ? await cadastrarFuncionario(dados)
-            : await atualizarFuncionario(usuariosRascunho.value[usuarioIndiceEdicao.value].id, dados)
-        if (!resposta?.status) throw new Error(resposta?.field || 'Não foi possível salvar o usuário.')
-        await carregarDados()
+
+        if (!usuarioFormulario.value.senha) {
+            alert('Informe uma senha provisória.')
+            return
+        }
+
+        if (usuarioFormulario.value.senha !== usuarioFormulario.value.confirmarSenha) {
+            alert('As senhas não coincidem.')
+            return
+        }
+
+        if (!instituicao.value.id) {
+            alert('Não foi possível identificar a instituição.')
+            return
+        }
+
+        const dadosFuncionario = {
+            nome,
+            cpf,
+            data_nascimento: usuarioFormulario.value.data_nascimento,
+            email,
+            adm: false,
+            senha: usuarioFormulario.value.senha,
+            telefone,
+            id_instituicao: instituicao.value.id,
+        }
+
+        const resposta = await cadastrarFuncionario(dadosFuncionario)
+
+        if (!resposta || !resposta.status) {
+            alert('Não foi possível cadastrar o funcionário.')
+            console.error('Erro ao cadastrar funcionário:', resposta)
+            return
+        }
+
+        await carregarFuncionarios()
+
         modalUsuario.value = false
-        sucesso.value = usuarioIndiceEdicao.value === null
-            ? 'O usuário foi cadastrado.'
-            : 'O usuário foi atualizado.'
-    } catch (errorUsuario) {
-        erro.value = errorUsuario.message || 'Não foi possível salvar o usuário.'
-    } finally {
-        carregandoUsuario.value = false
+
+        alert('Funcionário cadastrado com sucesso!')
+
+        return
     }
+
+    // EDITAR FUNCIONÁRIO
+    const usuario = usuariosRascunho.value[usuarioIndiceEdicao.value]
+
+    usuario.iniciais = iniciais
+    usuario.nome = nome
+    usuario.email = email
+    usuario.cpf = cpf
+    usuario.telefone = usuarioFormulario.value.telefone
+
+    modalUsuario.value = false
 }
+
+function formatarDataParaApi(data) {
+    if (!data) return ''
+
+    const partes = data.split('/')
+
+    if (partes.length !== 3) return ''
+
+    const [dia, mes, ano] = partes
+
+    if (!dia || !mes || !ano) return ''
+
+    return `${ano}-${mes.padStart(2, '0')}-${dia.padStart(2, '0')}`
+}
+
+function formatarCPF(valor) {
+    return valor
+        .replace(/\D/g, '')
+        .slice(0, 11)
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d{1,2})$/, '$1-$2')
+}
+
 </script>
 
 <template>
     <main class="min-h-full w-full bg-[#F8FAFC] p-[30px]">
-        <p v-if="carregando" class="mb-4 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500" role="status">
-            Carregando dados da instituição...
-        </p>
-        <p v-if="erro" class="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
-            {{ erro }}
-        </p>
-        <p v-if="sucesso" class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700" role="status">
-            {{ sucesso }}
-        </p>
         <section class="flex flex-col gap-[16px]">
             <article class="rounded-[10px] border border-[#E4E7EC] bg-white p-[20px]">
                 <header class="flex items-center justify-between pb-[14px]">
@@ -355,14 +546,14 @@ async function salvarUsuario() {
 
                 <div class="flex items-center gap-[10px] rounded-[8px] border border-[#E8EBEF] p-[10px]">
                     <div class="flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[#F1F4F5]">
-                        <img v-if="fotoInstituicaoRascunho" :src="fotoInstituicaoRascunho" alt="Logotipo da instituição" class="h-full w-full rounded-[8px] object-cover" />
+                        <img v-if="previewImagem || fotoInstituicaoRascunho" :src="previewImagem || fotoInstituicaoRascunho" alt="Logotipo da instituição" class="h-full w-full rounded-[8px] object-cover" />
                         <span v-else class="h-[18px] w-[18px] rotate-45 rounded-[3px] bg-materna"></span>
                     </div>
                     <div class="min-w-0">
                         <p class="text-[11px] font-semibold text-[#475569]">Logotipo ou foto da instituição</p>
                         <p class="mt-[2px] text-[9px] text-[#94A3B8]">PNG, JPG ou PDF. Comprimento recomendado: 500x500px.</p>
-                        <input ref="seletorFoto" type="file" accept="image/png,image/jpeg" class="hidden" @change="selecionarFoto" />
-                        <button type="button" @click="seletorFoto?.click()" class="mt-[5px] flex h-[20px] items-center gap-[5px] rounded-[5px] border border-[#F0D1D5] px-[7px] text-[9px] text-materna">
+                        <input ref="campoArquivo" type="file" accept="image/png,image/jpeg" class="hidden" @change="selecionarFoto" />
+                        <button type="button" @click="campoArquivo?.click()" class="mt-[5px] flex h-[20px] items-center gap-[5px] rounded-[5px] border border-[#F0D1D5] px-[7px] text-[9px] text-materna">
                             <span>⌁</span> Alterar foto
                         </button>
                     </div>
@@ -371,22 +562,22 @@ async function salvarUsuario() {
 
                 <div class="mt-[16px] grid gap-x-[20px] gap-y-[12px]">
                     <label class="text-[10px] text-[#94A3B8]">Nome da instituição
-                        <input v-model="instituicao.nome" :readonly="!instituicaoEditando"
-                            class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
+                        <input v-model="instituicao.nome" disabled
+                            class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna disabled:cursor-not-allowed disabled:bg-[#F8FAFC]" />
                     </label>
                     <div class="grid grid-cols-1 gap-[16px] md:grid-cols-2">
                         <label class="text-[10px] text-[#94A3B8]">CNPJ
-                            <input v-model="instituicao.cnpj" :readonly="!instituicaoEditando"
-                                class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
+                            <input v-model="instituicao.cnpj" disabled
+                                class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna disabled:cursor-not-allowed disabled:bg-[#F8FAFC]" />
                         </label>
                         <label class="text-[10px] text-[#94A3B8]">Telefone
-                            <input v-model="instituicao.telefone" :readonly="!instituicaoEditando"
-                                class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
+                            <input v-model="instituicao.telefone" disabled
+                                class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna disabled:cursor-not-allowed disabled:bg-[#F8FAFC]" />
                         </label>
                     </div>
                     <label class="text-[10px] text-[#94A3B8]">E-mail da instituição
-                        <input v-model="instituicao.email" :readonly="!instituicaoEditando"
-                            class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
+                        <input v-model="instituicao.email" disabled
+                            class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna disabled:cursor-not-allowed disabled:bg-[#F8FAFC]" />
                     </label>
                 </div>
             </article>
@@ -405,33 +596,33 @@ async function salvarUsuario() {
 
                 <div class="mt-[12px] rounded-[7px] border border-[#E5E7EB] p-[14px]">
                 <div class="grid grid-cols-1 items-center gap-[12px] md:grid-cols-[70px_minmax(0,1fr)_minmax(0,1fr)]">
-                    <div class="flex h-[48px] w-[48px] items-center justify-center rounded-full bg-[#FFE7EA] text-[13px] font-semibold text-materna">{{ iniciais(responsavel.nome) }}</div>
+                    <div class="flex h-[48px] w-[48px] items-center justify-center rounded-full bg-[#FFE7EA] text-[13px] font-semibold text-materna">{{ responsavel.nome.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase() }}</div>
                     <label class="min-w-0 text-[9px] text-[#94A3B8]">Nome completo
-                        <input v-model="responsavel.nome" :readonly="!responsavelEditando"
-                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
+                        <input v-model="responsavel.nome" disabled
+                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna disabled:cursor-not-allowed disabled:bg-[#F8FAFC]" />
                     </label>
                     <label class="min-w-0 text-[9px] text-[#94A3B8]">Telefone direto
-                        <input v-model="responsavel.telefone" :readonly="!responsavelEditando"
-                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
+                        <input v-model="responsavel.telefone" disabled
+                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna disabled:cursor-not-allowed disabled:bg-[#F8FAFC]" />
                     </label>
                 </div>
 
                 <div class="mt-[10px] grid grid-cols-1 gap-x-[16px] gap-y-[10px] md:grid-cols-2">
                     <label class="text-[9px] text-[#94A3B8]">CPF
-                        <input v-model="responsavel.cpf" :readonly="!responsavelEditando"
-                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
+                        <input v-model="responsavel.cpf" disabled
+                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna disabled:cursor-not-allowed disabled:bg-[#F8FAFC]" />
                     </label>
                     <label class="text-[9px] text-[#94A3B8]">Data de nascimento
-                        <input v-model="responsavel.nascimento" type="date" :readonly="!responsavelEditando"
-                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
+                        <input v-model="responsavel.nascimento" disabled
+                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna disabled:cursor-not-allowed disabled:bg-[#F8FAFC]" />
                     </label>
                     <label class="text-[9px] text-[#94A3B8]">Cargo
-                        <input v-model="responsavel.cargo" :readonly="!responsavelEditando"
-                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
+                        <input v-model="responsavel.cargo" disabled
+                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna disabled:cursor-not-allowed disabled:bg-[#F8FAFC]" />
                     </label>
                     <label class="text-[9px] text-[#94A3B8]">E-mail corporativo
-                        <input v-model="responsavel.email" :readonly="!responsavelEditando"
-                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna" />
+                        <input v-model="responsavel.email" disabled
+                            class="mt-[4px] block h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none focus:border-materna disabled:cursor-not-allowed disabled:bg-[#F8FAFC]" />
                     </label>
                     </div>
                 </div>
@@ -443,7 +634,20 @@ async function salvarUsuario() {
                 </header>
                 <div class="grid grid-cols-1 gap-x-[16px] gap-y-[12px] md:grid-cols-2">
                     <label class="text-[10px] text-[#94A3B8]">CEP
-                        <input v-model="enderecoRascunho.cep" class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none" />
+                        <input 
+                            :value="enderecoRascunho.cep"
+                            @input="atualizarCEP"
+                            maxlength="9"
+                            placeholder="00000-000"
+                        class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none" />
+                    
+                        <span v-if="carregandoCEP" class="mt-1 block text-[9px] text-[#94A3B8]">
+                            Consultando CEP...
+                        </span>
+
+                        <span v-if="erroCEP" class="mt-1 block text-[9px] text-red-500">
+                            {{ erroCEP }}
+                        </span>
                     </label>
                     <label class="text-[10px] text-[#94A3B8]">Logradouro
                         <input v-model="enderecoRascunho.logradouro" class="mt-[4px] h-[36px] w-full rounded-[7px] border border-[#EEF0F3] px-[10px] text-[11px] text-[#475569] outline-none" />
@@ -512,9 +716,9 @@ async function salvarUsuario() {
         </section>
 
         <div class="flex justify-end pt-[16px]">
-            <button type="button" :disabled="salvando" @click="salvar"
-                class="h-[38px] w-[120px] rounded-[7px] bg-materna text-[12px] font-semibold text-white disabled:cursor-wait disabled:opacity-60">
-                {{ salvando ? 'Salvando...' : 'Salvar alterações' }}
+            <button type="button" @click="salvar"
+                class="h-[38px] w-[74px] rounded-[7px] bg-materna text-[12px] font-semibold text-white">
+                Salvar
             </button>
         </div>
 
@@ -529,7 +733,11 @@ async function salvarUsuario() {
                         <input v-model="instituicaoRascunho.nome" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
                     </label>
                     <label class="text-[10px] text-[#94A3B8]">CNPJ
-                        <input v-model="instituicaoRascunho.cnpj" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
+                        <input 
+                        :value="instituicaoRascunho.cnpj"
+                        @input="instituicaoRascunho.cnpj = formatarCNPJ($event.target.value)"
+                        maxlength="18"
+                        class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
                     </label>
                     <label class="text-[10px] text-[#94A3B8]">Telefone
                         <input v-model="instituicaoRascunho.telefone" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
@@ -549,7 +757,7 @@ async function salvarUsuario() {
             <section class="w-full max-w-[560px] rounded-[12px] bg-white shadow-xl">
                 <header class="flex items-center justify-between border-b border-borda px-[20px] py-[16px]">
                     <h2 class="text-[15px] font-semibold text-[#475569]">Editar responsável</h2>
-                    <button type="button" @click="modalResponsavel = false" class="grid h-[30px] w-[30px] place-items-center rounded-full text-[18px] text-[#94A3B8] hover:bg-slate-50">×</button>
+                    <button type="button" @click="cancelarResponsavel" class="grid h-[30px] w-[30px] place-items-center rounded-full text-[18px] text-[#94A3B8] hover:bg-slate-50">×</button>
                 </header>
                 <div class="grid grid-cols-1 gap-[12px] p-[20px] md:grid-cols-2">
                     <label class="text-[10px] text-[#94A3B8] md:col-span-2">Nome completo
@@ -559,7 +767,7 @@ async function salvarUsuario() {
                         <input v-model="responsavelRascunho.cpf" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
                     </label>
                     <label class="text-[10px] text-[#94A3B8]">Data de nascimento
-                        <input v-model="responsavelRascunho.nascimento" type="date" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
+                        <input v-model="responsavelRascunho.nascimento" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
                     </label>
                     <label class="text-[10px] text-[#94A3B8]">Telefone direto
                         <input v-model="responsavelRascunho.telefone" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
@@ -570,9 +778,43 @@ async function salvarUsuario() {
                     <label class="text-[10px] text-[#94A3B8] md:col-span-2">E-mail corporativo
                         <input v-model="responsavelRascunho.email" type="email" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
                     </label>
-                    <label class="text-[10px] text-[#94A3B8] md:col-span-2">Nova senha do responsável
-                        <input v-model="senhaResponsavel" type="password" minlength="8" class="mt-[4px] h-[40px] w-full rounded-[7px] border border-borda px-[10px] text-[12px] text-[#475569] outline-none focus:border-materna" />
-                    </label>
+                    <div class="grid grid-cols-1 gap-[12px]">
+                        <label class="text-[10px] text-[#94A3B8]">Nova senha *
+                            <div class="relative mt-[4px]">
+                                <input
+                                    v-model="senhaResponsavel"
+                                    :type="mostrarSenhaResponsavel ? 'text' : 'password'"
+                                    placeholder="Digite a nova senha"
+                                    class="h-[40px] w-full rounded-[7px] border border-borda px-[10px] pr-[55px] text-[12px] text-[#475569] outline-none focus:border-materna"
+                                />
+                                <button
+                                    type="button"
+                                    @click="mostrarSenhaResponsavel = !mostrarSenhaResponsavel"
+                                    class="absolute right-[10px] top-1/2 -translate-y-1/2 text-[10px] text-[#94A3B8]"
+                                >
+                                    {{ mostrarSenhaResponsavel ? 'Ocultar' : 'Mostrar' }}
+                                </button>
+                            </div>
+                        </label>
+
+                        <label class="text-[10px] text-[#94A3B8]">Confirmar nova senha *
+                            <div class="relative mt-[4px]">
+                                <input
+                                    v-model="confirmarSenhaResponsavel"
+                                    :type="mostrarConfirmarSenhaResponsavel ? 'text' : 'password'"
+                                    placeholder="Confirme a nova senha"
+                                    class="h-[40px] w-full rounded-[7px] border border-borda px-[10px] pr-[55px] text-[12px] text-[#475569] outline-none focus:border-materna"
+                                />
+                                <button
+                                    type="button"
+                                    @click="mostrarConfirmarSenhaResponsavel = !mostrarConfirmarSenhaResponsavel"
+                                    class="absolute right-[10px] top-1/2 -translate-y-1/2 text-[10px] text-[#94A3B8]"
+                                >
+                                    {{ mostrarConfirmarSenhaResponsavel ? 'Ocultar' : 'Mostrar' }}
+                                </button>
+                            </div>
+                        </label>
+                    </div>
                 </div>
                 <footer class="flex justify-end gap-[8px] border-t border-borda px-[20px] py-[14px]">
                     <button type="button" @click="cancelarResponsavel" class="h-[36px] rounded-[7px] border border-borda px-[14px] text-[12px] text-[#64748B]">Cancelar</button>
@@ -616,9 +858,31 @@ async function salvarUsuario() {
                                 class="mt-[8px] h-[50px] w-full rounded-[10px] border border-[#DCE2E8] px-[14px] text-[13px] font-normal text-[#475569] outline-none placeholder:text-[#94A3B8] focus:border-materna" />
                         </label>
 
+                        <div class="flex flex-col gap-1.5">
+                            <label
+                                for="data_nascimento"
+                                class="text-sm font-medium text-texto-claro"
+                            >
+                                Data de nascimento *
+                            </label>
+
+                            <input
+                                id="data_nascimento"
+                                type="date"
+                                v-model="usuarioFormulario.data_nascimento"
+                                required
+                                class="w-full h-10 px-3 rounded-lg border border-borda bg-white text-sm text-texto-claro outline-none transition focus:border-materna focus:ring-2 focus:ring-materna/10"
+                            />
+                        </div>
+
                         <div class="grid grid-cols-1 gap-[14px] md:grid-cols-2">
                             <label class="text-[13px] font-semibold text-[#374151]">CPF *
-                                <input v-model="usuarioFormulario.cpf" required placeholder="000.000.000-00"
+                                <input
+                                    :value="usuarioFormulario.cpf"
+                                    @input="usuarioFormulario.cpf = formatarCPF($event.target.value)"
+                                    required
+                                    maxlength="14"
+                                    placeholder="000.000.000-00"
                                     class="mt-[8px] h-[50px] w-full rounded-[10px] border border-[#DCE2E8] px-[14px] text-[13px] font-normal text-[#475569] outline-none placeholder:text-[#94A3B8] focus:border-materna" />
                             </label>
                             <label class="text-[13px] font-semibold text-[#374151]">Telefone / WhatsApp
@@ -627,25 +891,11 @@ async function salvarUsuario() {
                             </label>
                         </div>
 
-                        <div class="grid grid-cols-1 gap-[14px] md:grid-cols-2">
-                            <label class="text-[13px] font-semibold text-[#374151]">Data de nascimento *
-                                <input v-model="usuarioFormulario.data_nascimento" type="date" required
-                                    class="mt-[8px] h-[50px] w-full rounded-[10px] border border-[#DCE2E8] px-[14px] text-[13px] font-normal text-[#475569] outline-none focus:border-materna" />
-                            </label>
-                            <label class="text-[13px] font-semibold text-[#374151]">Perfil de acesso *
-                                <select v-model="usuarioFormulario.tipo" required
-                                    class="mt-[8px] h-[50px] w-full rounded-[10px] border border-[#DCE2E8] bg-white px-[14px] text-[13px] font-normal text-[#475569] outline-none focus:border-materna">
-                                    <option value="Operador">Operador</option>
-                                    <option value="Administrador">Administrador</option>
-                                </select>
-                            </label>
-                        </div>
-
-                        <div class="grid grid-cols-1 gap-[14px] md:grid-cols-2">
-                                <label class="text-[13px] font-semibold text-[#374151]">
-                                    {{ usuarioIndiceEdicao === null ? 'Senha provisória *' : 'Nova senha *' }}
+                        <template v-if="usuarioIndiceEdicao === null">
+                            <div class="grid grid-cols-1 gap-[14px] md:grid-cols-2">
+                                <label class="text-[13px] font-semibold text-[#374151]">Senha Provisória *
                                     <div class="relative mt-[8px]">
-                                        <input v-model="usuarioFormulario.senha" :type="mostrarSenha ? 'text' : 'password'" required minlength="8"
+                                        <input v-model="usuarioFormulario.senha" :type="mostrarSenha ? 'text' : 'password'" required
                                             class="h-[50px] w-full rounded-[10px] border border-[#DCE2E8] px-[14px] pr-[44px] text-[13px] font-normal text-[#475569] outline-none focus:border-materna" />
                                         <button type="button" @click="mostrarSenha = !mostrarSenha" class="absolute right-[14px] top-1/2 -translate-y-1/2 text-[#94A3B8]" aria-label="Mostrar senha">
                                             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -657,7 +907,7 @@ async function salvarUsuario() {
                                 </label>
                                 <label class="text-[13px] font-semibold text-[#374151]">Confirmar Senha *
                                     <div class="relative mt-[8px]">
-                                        <input v-model="usuarioFormulario.confirmarSenha" :type="mostrarConfirmarSenha ? 'text' : 'password'" required minlength="8"
+                                        <input v-model="usuarioFormulario.confirmarSenha" :type="mostrarConfirmarSenha ? 'text' : 'password'" required
                                             class="h-[50px] w-full rounded-[10px] border border-[#DCE2E8] px-[14px] pr-[44px] text-[13px] font-normal text-[#475569] outline-none focus:border-materna" />
                                         <button type="button" @click="mostrarConfirmarSenha = !mostrarConfirmarSenha" class="absolute right-[14px] top-1/2 -translate-y-1/2 text-[#94A3B8]" aria-label="Mostrar confirmação de senha">
                                             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -667,18 +917,19 @@ async function salvarUsuario() {
                                         </button>
                                     </div>
                                 </label>
-                        </div>
+                            </div>
+                        </template>
 
                     </div>
 
                     <footer class="mt-[24px] flex justify-end gap-[12px]">
                         <button type="button" @click="modalUsuario = false" class="h-[44px] rounded-[8px] border border-borda px-[24px] text-[13px] font-medium text-[#64748B]">Cancelar</button>
-                        <button type="submit" :disabled="carregandoUsuario" class="flex h-[44px] items-center gap-[8px] rounded-[8px] bg-materna px-[22px] text-[13px] font-semibold text-white disabled:cursor-wait disabled:opacity-60">
+                        <button type="submit" class="flex h-[44px] items-center gap-[8px] rounded-[8px] bg-materna px-[22px] text-[13px] font-semibold text-white">
                             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                 <path d="M8 14L2.5 3.5L5.5 5.5L8 1.5L10.5 5.5L13.5 3.5L8 14Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
                                 <path d="M8 6V11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
                             </svg>
-                            {{ carregandoUsuario ? 'Salvando...' : 'Salvar usuário' }}
+                            Salvar e Enviar Acesso
                         </button>
                     </footer>
                 </form>

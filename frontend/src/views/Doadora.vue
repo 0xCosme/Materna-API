@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import CadDoadora from '@/components/doadora/cadDoadora.vue'
-import { calcularProgressoJornada, listarDoadoras } from '@/services/doadoraService'
+import { identificarStatusDoadora, listarDoadoras } from '@/services/doadoraService'
 
 defineOptions({ name: 'DoadoraView' })
 
@@ -14,9 +14,22 @@ const carregando = ref(true)
 const erroCarregamento = ref('')
 
 onMounted(async () => {
+    console.log('1. Doadora.vue foi carregada!')
+
     try {
+        console.log('2. Chamando listarDoadoras...')
+
         doadoras.value = await listarDoadoras()
+
+        console.log(
+    'DOADORAS COMPLETAS:',
+    JSON.stringify(doadoras.value, null, 2)
+)
+
+        console.log('3. Doadoras recebidas:', doadoras.value)
     } catch (error) {
+        console.error('Erro ao carregar doadoras:', error)
+
         erroCarregamento.value = error instanceof Error
             ? error.message
             : 'Não foi possível carregar as doadoras.'
@@ -32,15 +45,18 @@ const doadorasFiltradas = computed(() => {
         const correspondeBusca =
             !termo ||
             [doadora.nome, doadora.email, doadora.telefone, doadora.endereco?.cidade]
-                .some((valor) => valor?.toLocaleLowerCase('pt-BR').includes(termo))
+                .some((valor) =>
+                    String(valor ?? '').toLocaleLowerCase('pt-BR').includes(termo)
+                )
 
-        const progresso = calcularProgressoJornada(doadora)
+        const status = identificarStatusDoadora(doadora)
+
         const correspondeFiltro =
             filtroSelecionado.value === 'Todas' ||
-            (filtroSelecionado.value === 'Iniciadas' && progresso === 0) ||
-            (filtroSelecionado.value === 'Em andamento' && progresso > 0 && progresso < 100) ||
-            (filtroSelecionado.value === 'Ativas' && doadora.is_validado && progresso < 100) ||
-            (filtroSelecionado.value === 'Finalizadas' && progresso === 100)
+            (filtroSelecionado.value === 'Iniciadas' && status === 'Iniciada') ||
+            (filtroSelecionado.value === 'Em andamento' && status === 'Em andamento') ||
+            (filtroSelecionado.value === 'Ativas' && status === 'Ativas') ||
+            (filtroSelecionado.value === 'Finalizadas' && status === 'Finalizada')
 
         return correspondeBusca && correspondeFiltro
     })

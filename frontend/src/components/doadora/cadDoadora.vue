@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { calcularProgressoJornada } from '@/services/doadoraService'
+import { calcularProgressoJornada, identificarStatusDoadora } from '@/services/doadoraService'
 
 const props = defineProps({
     doadora: {
@@ -12,11 +12,7 @@ const props = defineProps({
 
 const progresso = computed(() => calcularProgressoJornada(props.doadora))
 
-const status = computed(() => {
-    if (progresso.value >= 100) return 'Finalizada'
-    if (progresso.value > 0) return 'Em andamento'
-    return 'Iniciada'
-})
+const status = computed(() => identificarStatusDoadora(props.doadora))
 
 const iniciais = computed(() =>
     props.doadora.nome

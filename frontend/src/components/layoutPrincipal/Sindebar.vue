@@ -1,12 +1,27 @@
 <script setup>
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { buscarMinhaInstituicao } from '@/services/instituicaoService'
 
-const router = useRouter()
+const instituicao = ref(null)
+const erroFoto = ref(false)
 
-function sair() {
-    localStorage.removeItem('token')
-    router.replace('/login')
+const nomeInstituicao = computed(() => instituicao.value?.nome?.trim() || 'Instituição')
+const iniciaisInstituicao = computed(() => {
+    const partes = nomeInstituicao.value.split(/\s+/).filter(Boolean)
+
+    return partes.slice(0, 2).map(parte => parte[0]).join('').toUpperCase()
+})
+
+async function carregarInstituicao() {
+    try {
+        instituicao.value = await buscarMinhaInstituicao()
+    } catch (erro) {
+        console.error('Não foi possível carregar os dados da instituição:', erro)
+    }
 }
+
+onMounted(carregarInstituicao)
+
 </script>
 
 <template>
@@ -102,19 +117,22 @@ function sair() {
         </ul>
 
         <hr class="-mx-5 my-4 border-0 border-t-2 border-gray-200 ">
-          <!-- aqui seria puxado pela api fazer depois-->
-        <div class="flex flex-row items-center justify-between gap-3">
-            <img 
-            class="h-12"
-            src="@/assets/logoMaterna.svg" 
-            alt="Uma mãe segurando um bebe dormindo com chupeta, onde ambos estão com os olhos fechados">
-            <div>
-                <h3 class="text-[18px] font-bold text-slate-800 leading-tight">Materna</h3>
-                <p class="text-[#64748B]">Painel institucional</p>
+        <div class="flex min-w-0 items-center gap-3">
+            <div class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FCE7EA] text-sm font-semibold text-[#DE6771]">
+                <img
+                    v-if="instituicao?.foto && !erroFoto"
+                    :src="instituicao.foto"
+                    :alt="`Foto de perfil de ${nomeInstituicao}`"
+                    class="h-full w-full object-cover"
+                    @error="erroFoto = true"
+                >
+                <span v-else :aria-label="`Iniciais de ${nomeInstituicao}`">{{ iniciaisInstituicao }}</span>
             </div>
-            <button type="button" class="ml-auto text-sm text-slate-500 hover:text-materna" @click="sair">
-                Sair
-            </button>
+            <div class="min-w-0">
+                <h3 class="truncate text-sm font-semibold leading-tight text-slate-800" :title="nomeInstituicao">
+                    {{ nomeInstituicao }}
+                </h3>
+            </div>
         </div>
     </nav>
 </template>

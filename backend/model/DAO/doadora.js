@@ -94,6 +94,28 @@ const knexConection = knex(knexDatabaseConfig.development);
                             FROM tbl_jornada_doacao AS jd2
                             WHERE jd2.id_doadora = doad.id
                             AND jd2.encerrado = false
+                            AND jd2.id_execucao = (
+                                SELECT MAX(jd3.id_execucao)
+                                FROM tbl_jornada_doacao AS jd3
+                                WHERE jd3.id_doadora = jd2.id_doadora
+                                  AND jd3.id_jornada = jd2.id_jornada
+                                  AND jd3.id_instituicao = jd2.id_instituicao
+                            )
+                            ORDER BY jd2.id DESC
+                            LIMIT 1
+                        )
+                        AND jd.id_execucao = (
+                            SELECT jd2.id_execucao
+                            FROM tbl_jornada_doacao AS jd2
+                            WHERE jd2.id_doadora = doad.id
+                            AND jd2.encerrado = false
+                            AND jd2.id_execucao = (
+                                SELECT MAX(jd3.id_execucao)
+                                FROM tbl_jornada_doacao AS jd3
+                                WHERE jd3.id_doadora = jd2.id_doadora
+                                  AND jd3.id_jornada = jd2.id_jornada
+                                  AND jd3.id_instituicao = jd2.id_instituicao
+                            )
                             ORDER BY jd2.id DESC
                             LIMIT 1
                         )
@@ -109,6 +131,13 @@ const knexConection = knex(knexDatabaseConfig.development);
                             FROM tbl_jornada_doacao AS jd2
                             WHERE jd2.id_doadora = doad.id
                             AND jd2.encerrado = false
+                            AND jd2.id_execucao = (
+                                SELECT MAX(jd3.id_execucao)
+                                FROM tbl_jornada_doacao AS jd3
+                                WHERE jd3.id_doadora = jd2.id_doadora
+                                  AND jd3.id_jornada = jd2.id_jornada
+                                  AND jd3.id_instituicao = jd2.id_instituicao
+                            )
                             ORDER BY jd2.id DESC
                             LIMIT 1
                         )

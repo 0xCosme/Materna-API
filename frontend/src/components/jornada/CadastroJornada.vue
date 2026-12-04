@@ -4,7 +4,7 @@ import { cadastrarJornada } from '@/services/jornadaService';
 import { validarArquivoEtapa, validarDescricaoEtapa, validarDescricaoJornada, validarNomeJornada, validarTituloEtapa } from '@/validations/jornadaValidation';
 import { nextTick, reactive, ref } from 'vue'
 
-    const emit = defineEmits(['fechar', 'salva'])
+    const emit = defineEmits(['fechar'])
 
     const campoDescricao = ref(null)
     const campoDescricaoEtapa = ref(null)
@@ -78,6 +78,11 @@ import { nextTick, reactive, ref } from 'vue'
     }
 
     function selecionarArquivo(event, etapa) {
+        if (etapa.agendavel) {
+            event.target.value = ''
+            return
+        }
+
         const arquivo = event.target.files[0]
 
         if (!arquivo) return
@@ -138,6 +143,16 @@ import { nextTick, reactive, ref } from 'vue'
         etapas.value.pop()
     }
 
+function agendamentoBloqueado(etapa) {
+    return etapa.precisaAprovacao ||
+           etapa.solicitaArquivo ||
+           etapa.arquivo !== null
+}
+
+function outrasOpcoesBloqueadas(etapa) {
+    return etapa.agendavel
+}
+
     const { enviarDocumento } = urlDocumento()
 
     async function salvarJornada() {
@@ -170,7 +185,7 @@ import { nextTick, reactive, ref } from 'vue'
                             descricao: etapa.descricao,
                             ordem: index + 2,
                             documento: url,
-                            is_repetivel: 1,
+                            is_repetivel: 0,
                             is_agendavel: etapa.agendavel ? 1 : 0,
                             is_obrigatorio: 0,
                             is_solicita_arquivo: etapa.solicitaArquivo ? 1 : 0,
@@ -178,7 +193,7 @@ import { nextTick, reactive, ref } from 'vue'
                         }
                     })
                 )
-                
+
                 const todasAsEtapas = [
                     etapaColeta,
                     ...etapasComDocumento
@@ -191,15 +206,19 @@ import { nextTick, reactive, ref } from 'vue'
                     etapas: todasAsEtapas
                 }
                 const resposta = await cadastrarJornada(dadosJornada)
-                
+
                 if (resposta.status) {
-                    emit('salva')
+                    window.location.reload()
                 }
+                else {
+                  console.error('Erro retornado pela API:', resposta)
+                  erroGeral.value = 'Não foi possível cadastrar a jornada. Verifique os dados e tente novamente.'
+              }
             }
         } catch (error) {
             console.error('Erro ao publicar jornada:', error)
 
-            erroGeral.value = error.message || 'Não foi possível salvar a jornada. Verifique sua conexão e tente novamente.'
+            erroGeral.value = 'Não foi possível salvar a jornada.Verifique sua conexão e tente novamente.'
         }
     }
 
@@ -249,7 +268,7 @@ import { nextTick, reactive, ref } from 'vue'
 
                 <div class="flex flex-col">
                     <span>Descrição</span>
-                    <textarea 
+                    <textarea
                     v-model="formularioApi.descricao"
                     ref="campoDescricao"
                     @input="textareaAlturaAjustada"
@@ -267,7 +286,7 @@ import { nextTick, reactive, ref } from 'vue'
                 <span class="text-[12px] text-[#64748B]">Adicione a primeira etapa abaixo.</span>
             </div>
         </nav>
-        <main 
+        <main
         v-for="(etapa,index) in etapas"
         :key="etapa.id"
         :ref="el => etapasElementos[etapa.id] = el"
@@ -277,7 +296,7 @@ import { nextTick, reactive, ref } from 'vue'
                 <div class="flex flex-col w-full max-w-[648px]">
                     <span class="text-[12px] font-medium">Título</span>
                     <input
-                    v-model="etapa.titulo" 
+                    v-model="etapa.titulo"
                     type="text"
                     placeholder="Ex: Conheça a doação"
                     maxlength="100"
@@ -297,21 +316,21 @@ import { nextTick, reactive, ref } from 'vue'
             <div class="flex flex-col gap-[4px] bg-white">
                 <span class="text-[12px] font-medium">Descrição</span>
                 <textarea
-                v-model="etapa.descricao"  
+                v-model="etapa.descricao"
                 ref="campoDescricaoEtapa"
                 @input="textareaAlturaAjustada"
                 type="text"
                 placeholder="Breve resumo do objetivo"
                 class="leading-[35px] w-full h-[150px] text-texto-claro border border-borda focus:border-[#D1D5DB] focus:outline-none px-[14px] py-[10px] rounded-[8px] resize-none overflow-hidden"></textarea>
-                
+
                 <p v-if="errosEtapa[index]?.descricao" class="text-[#E11D48] text-[12px] font-medium">
                     {{ errosEtapa[index].descricao }}
                 </p>
             </div>
 
-            <div class="w-full min-w-0 min-h-[65px] bg-white border border-borda flex items-center justify-between p-[12px] rounded-[8px]">
+            <div class="w-full min-w-0 min-h-[65px] bg-white border border-borda flex items-center justify-between p-[12px] rounded-[8px] gap-2">
                 <div class="flex gap-[8px]">
-                    <img 
+                    <img
                     class="w-[20px] "
                     src="@/assets/jornada/calendarioRosa.svg" alt="Icon de Calendario">
                     <div class="flex flex-col">
@@ -319,11 +338,12 @@ import { nextTick, reactive, ref } from 'vue'
                         <p class="text-[12px] text-[#94A3B8]">Permite que a doadora agende a data para esta etapa</p>
                     </div>
                 </div>
-                
+
                 <label class="relative inline-flex items-center cursor-pointer">
                     <input
                     type="checkbox"
                     v-model="etapa.agendavel"
+                    :disabled="agendamentoBloqueado(etapa)"
                     class="sr-only peer">
 
                     <div class="w-[40px] h-[22px] bg-[#E2E8F0] rounded-full
@@ -334,14 +354,34 @@ import { nextTick, reactive, ref } from 'vue'
                     after:bg-white after:rounded-full
                     after:h-[16px] after:w-[16px]
                     after:transition-transform after:duration-300
-                    peer-checked:after:translate-x-[18px]">
+                    peer-checked:after:translate-x-[18px]
+                    peer-disabled:opacity-50">
                     </div>
                 </label>
+
+                <div v-if="agendamentoBloqueado(etapa)"
+                class="flex flex-col gap-1 mt-1">
+
+                    <p v-if="etapa.precisaAprovacao"
+                    class="text-[11px] text-[#94A3B8]">
+                        Desative a aprovação para habilitar o agendamento.
+                    </p>
+
+                    <p v-if="etapa.solicitaArquivo"
+                    class="text-[11px] text-[#94A3B8]">
+                        Desative o envio de arquivo para habilitar o agendamento.
+                    </p>
+
+                    <p v-if="etapa.arquivo"
+                    class="text-[11px] text-[#94A3B8]">
+                        Remova o arquivo anexado para habilitar o agendamento.
+                    </p>
+                </div>
             </div>
 
-            <div class="w-full min-w-0 min-h-[65px] bg-white border border-borda flex items-center justify-between p-[12px] rounded-[8px]">
+            <div class="w-full min-w-0 min-h-[65px] bg-white border border-borda flex items-center justify-between p-[12px] rounded-[8px] gap-2">
                 <div class="flex gap-[8px]">
-                    <img 
+                    <img
                     class="w-[20px] "
                     src="@/assets/jornada/calendarioRosa.svg" alt="Icon de Calendario">
                     <div class="flex flex-col">
@@ -349,11 +389,12 @@ import { nextTick, reactive, ref } from 'vue'
                         <p class="text-[12px] text-[#94A3B8]">Permite que o banco recusar uma etapa concluida</p>
                     </div>
                 </div>
-                
+
                <label class="relative inline-flex items-center cursor-pointer">
                     <input
                     type="checkbox"
                     v-model="etapa.precisaAprovacao"
+                    :disabled="outrasOpcoesBloqueadas(etapa)"
                     class="sr-only peer">
 
                     <div class="w-[40px] h-[22px] bg-[#E2E8F0] rounded-full
@@ -364,14 +405,19 @@ import { nextTick, reactive, ref } from 'vue'
                     after:bg-white after:rounded-full
                     after:h-[16px] after:w-[16px]
                     after:transition-transform after:duration-300
-                    peer-checked:after:translate-x-[18px]">
+                    peer-checked:after:translate-x-[18px]
+                    peer-disabled:opacity-50">
                     </div>
                 </label>
+                <p v-if="etapa.agendavel"
+                class="text-[11px] text-[#94A3B8] mt-1">
+                    Não é possível solicitar aprovação em uma etapa agendável.
+                </p>
             </div>
 
-            <div class="w-full min-w-0 min-h-[65px] bg-white border border-borda flex items-center justify-between p-[12px] rounded-[8px]">
+            <div class="w-full min-w-0 min-h-[65px] bg-white border border-borda flex items-center justify-between p-[12px] rounded-[8px] gap-2">
                 <div class="flex gap-[8px]">
-                    <img 
+                    <img
                     class="w-[20px] "
                     src="@/assets/jornada/calendarioRosa.svg" alt="Icon de Calendario">
                     <div class="flex flex-col">
@@ -379,12 +425,13 @@ import { nextTick, reactive, ref } from 'vue'
                         <p class="text-[12px] text-[#94A3B8]">Permite que a doadora envie um arquivo para esta etapa.</p>
                     </div>
                 </div>
-                
+
                <label class="relative inline-flex items-center cursor-pointer">
                     <input
                     type="checkbox"
                     v-model="etapa.solicitaArquivo"
-                    class="sr-only peer">
+                    :disabled="outrasOpcoesBloqueadas(etapa)"
+                    class="sr-only peer ">
 
                     <div class="w-[40px] h-[22px] bg-[#E2E8F0] rounded-full
                     peer-checked:bg-materna
@@ -394,9 +441,14 @@ import { nextTick, reactive, ref } from 'vue'
                     after:bg-white after:rounded-full
                     after:h-[16px] after:w-[16px]
                     after:transition-transform after:duration-300
-                    peer-checked:after:translate-x-[18px]">
+                    peer-checked:after:translate-x-[18px]
+                    peer-disabled:opacity-50">
                     </div>
                 </label>
+                <p v-if="etapa.agendavel"
+                class="text-[11px] text-[#94A3B8] mt-1">
+                    Etapas agendáveis não permitem o envio de arquivos.
+                </p>
             </div>
 
             <div class="flex flex-col">
@@ -407,7 +459,7 @@ import { nextTick, reactive, ref } from 'vue'
 
                 <div class="w-full min-w-0 min-h-[56px] flex-wrap p-[10px] gap-2 bg-white border-2 border-dashed border-[#E2E8F0] flex flex-row rounded-[8px] justify-between">
                     <div class="flex flex-col">
-                        <span 
+                        <span
                         class="text-[13px] font-medium"
                         v-if="etapa.arquivo">
                             {{ etapa.arquivo.name }}
@@ -415,9 +467,9 @@ import { nextTick, reactive, ref } from 'vue'
                         <span
                         class="text-[11px] text-[#94A3B8]"
                         v-if="etapa.arquivo">
-                            {{etapa.arquivo.name.split('.').pop().toUpperCase()}} 
-                            • 
-                            {{ (etapa.arquivo.size / (1024**2)).toFixed(2)}} MB 
+                            {{etapa.arquivo.name.split('.').pop().toUpperCase()}}
+                            •
+                            {{ (etapa.arquivo.size / (1024**2)).toFixed(2)}} MB
                             • Anexado
                         </span>
                     </div>
@@ -431,12 +483,18 @@ import { nextTick, reactive, ref } from 'vue'
                         @change="selecionarArquivo($event, etapa)">
 
                         <button
-                        class="text-[14px] text-materna flex flex-row gap-2"
+                        class="text-[14px] text-materna flex flex-row gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                         type="button"
+                        :disabled="etapa.agendavel"
                         @click="abrirSeletorArquivo(etapa.id)">
                             <img class="w-[16px]" src="@/assets/jornada/baixar.svg" alt="Icon indicando dowloand">
                             Adicionar
                         </button>
+
+                        <p v-if="etapa.agendavel"
+                        class="text-[11px] text-[#94A3B8] mt-1 ml-3">
+                            Etapas agendáveis não permitem o envio de arquivos.
+                        </p>
 
                         <button
                         v-if="etapa.arquivo"
@@ -448,20 +506,18 @@ import { nextTick, reactive, ref } from 'vue'
                         </button>
                     </div>
 
-                </div> 
-                <p v-if="errosEtapa[index]?.arquivo" class="text-red-500 text-[12px]">
-                    {{ errosEtapa[index].arquivo }}
-                </p>
-                <hr 
+                </div>
+
+                <hr
                 v-if="index === etapas.length - 1"
                 class="my-4 border-0 border-t-2 border-gray-200 ">
 
-                <div 
+                <div
                 v-if="index === etapas.length - 1"
                 class="flex flex-row w-full flex-wrap justify-end gap-[10px]">
                     <button
                     type="button"
-                    @click="removerEtapa" 
+                    @click="removerEtapa"
                     class="w-full max-w-[150px] h-[32px] bg-materna/10 rounded-[8px] flex justify-center items-center gap-[6px] px-[16px] py-[8px] text-[12px]">
                         <img class="w-[15px]" src="@/assets/jornada/remover.svg" alt="Icon de menos para revover etapa">
                         Remover etapa
@@ -469,7 +525,7 @@ import { nextTick, reactive, ref } from 'vue'
 
                     <button
                     type="button"
-                    @click="adicionarEtapa" 
+                    @click="adicionarEtapa"
                     class="w-full max-w-[150px] h-[32px] bg-materna rounded-[8px] flex justify-center items-center gap-[6px] px-[16px] py-[8px] text-[12px] font-semibold text-white">
                         <img class="w-[16px]" src="@/assets/jornada/+.svg" alt="Icon de mais para adicionar etapa">
                         Adicionar etapa
@@ -483,14 +539,14 @@ import { nextTick, reactive, ref } from 'vue'
                 <h4 class="text-[12px] font-semibold">Adicionar etapa</h4>
                 <span
                 class="bg-[#FFFBEB] px-2 py-2 text-[#B45309] text-[10px] flex gap-2 border border-[#FDE68A] rounded-full ">
-                    <img 
+                    <img
                     class="w-[14px]"
                     style="filter: invert(67%) sepia(91%) saturate(1000%) hue-rotate(2deg) brightness(101%) contrast(96%);"
                     src="@/assets/jornada/cadeado.svg" alt="Icon de cadeado">
                     Etapa obrigatória e fixa do fluxo institucional (não editável)
                 </span>
             </div>
-                
+
             <dl class="grid grid-cols-2 mt-[] gap-2">
                 <div class="flex flex-col gap-1">
                     <dt class="text-[11px] text-[#64748B] font-medium">

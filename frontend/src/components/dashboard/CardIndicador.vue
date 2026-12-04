@@ -1,22 +1,22 @@
 <script setup>
-defineProps({
-    agendamentosHoje: {
-        type: Number,
-        default: 0
-    },
-    confirmados: {
-        type: Number,
-        default: 0
-    },
-    pendentes: {
-        type: Number,
-        default: 0
-    },
-    cancelados: {
-        type: Number,
-        default: 0
-    }
-})
+    defineProps({
+        agendamentosHoje: {
+            type: Number,
+            default: 0
+        },
+        confirmados: {
+            type: Number,
+            default: 0
+        },
+        pendentes: {
+            type: Number,
+            default: 0
+        },
+        cancelados: {
+            type: Number,
+            default: 0
+        }
+    })
 </script>
 
 <template>

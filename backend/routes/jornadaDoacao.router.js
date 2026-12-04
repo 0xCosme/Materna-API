@@ -47,6 +47,17 @@ router.put('/:id/cancelar', bodyParserJson, async function (request, response) {
      response.json(result)
 })
 
+router.patch('/finalizar', bodyParserJson, async function(request, response) {
+    const result = await controllerVinculoEtapaDoadora.finalizarExecucaoJornada(
+        request.user,
+        request.body,
+        request.headers['content-type']
+    )
+
+    response.status(result.status_code)
+    response.json(result)
+})
+
 router.patch('/:id', bodyParserJson, async function(request, response) {
     let id = request.params.id
     let dados = request.body
@@ -67,8 +78,11 @@ router.patch('/:id/ciclos', bodyParserJson, async function(request, response) {
     response.json(result)
 })
 
-router.patch('/:id/concluir', async function(request, response) {
-    let result = await controllerVinculoEtapaDoadora.concluirCiclo(request.params.id)
+router.patch('/:id/concluir', bodyParserJson, async function(request, response) {
+    let result = await controllerVinculoEtapaDoadora.concluirCiclo(
+        request.params.id,
+        request.body
+    )
 
     response.status(result.status_code)
     response.json(result)

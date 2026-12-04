@@ -26,8 +26,9 @@ const validarDados = async function (agendamento) {
         customMessage.ERROR_BAD_REQUEST.field = "[ID_JORNADA_DOACAO] INVÁLIDO (deve ser um número inteiro maior que 0)"
         return customMessage.ERROR_BAD_REQUEST
 
-    } else if (!Number.isInteger(agendamento.id_status_agendamento) || agendamento.id_status_agendamento <= 0) {
-        customMessage.ERROR_BAD_REQUEST.field = "[ID_STATUS_AGENDAMENTO] INVÁLIDO (deve ser um número inteiro maior que 0)"
+    } else if (agendamento.id_status_agendamento !== 1) {
+        customMessage.ERROR_BAD_REQUEST.field =
+            "[ID_STATUS_AGENDAMENTO] INVÁLIDO (novos agendamentos devem iniciar como pendentes)"
         return customMessage.ERROR_BAD_REQUEST
 
     } else {
@@ -42,7 +43,7 @@ const inserirNovoAgendamento = async function (agendamento, contentType) {
 
     try {
 
-        if (String(contentType).toUpperCase() == "APPLICATION/JSON") {
+        if (String(contentType).toUpperCase().includes("APPLICATION/JSON")) {
 
             let validar = await validarDados(agendamento)
 
@@ -95,7 +96,7 @@ const atualizarAgendamento = async function (id, dados, contentType) {
 
     try {
 
-        if (String(contentType).toUpperCase() == "APPLICATION/JSON") {
+        if (String(contentType).toUpperCase().includes("APPLICATION/JSON")) {
 
             id = Number(id)
 
@@ -129,6 +130,13 @@ const atualizarAgendamento = async function (id, dados, contentType) {
                         if (result.mensagem.includes("nao encontrado")) {
                             customMessage.ERROR_NOT_FOUND.field = result.mensagem
                             return customMessage.ERROR_NOT_FOUND
+                        } else if (
+                            result.mensagem.includes("pendentes") ||
+                            result.mensagem.includes("ja foi encerrada") ||
+                            result.mensagem.includes("precisa ser agendavel")
+                        ) {
+                            customMessage.ERROR_CONFLICT.field = result.mensagem
+                            return customMessage.ERROR_CONFLICT
                         } else {
                             customMessage.ERROR_BAD_REQUEST.field = result.mensagem
                             return customMessage.ERROR_BAD_REQUEST

@@ -1,15 +1,14 @@
 import { requisicaoApi } from "./api";
 
 export async function listarCampanha(){
-    try {
-        const resposta = await requisicaoApi('campanha')
-        const campanhas = resposta?.response?.campanha
-        if (!campanhas) return []
-        return Array.isArray(campanhas) ? campanhas : [campanhas]
-    } catch (error) {
-        if (error.status === 404) return []
-        throw error
+
+    const resposta = await requisicaoApi('campanha',{}, true)
+
+    if (!resposta) {
+        return []
     }
+
+    return resposta.response.campanha
 }
 
 export async function cadastrarCampanha(dados){
@@ -20,7 +19,7 @@ export async function cadastrarCampanha(dados){
             'Content-Type': 'application/json',
         },
         body: JSON.stringify(dados),
-    })
+    }, true)
 
     return resposta
 }
@@ -32,7 +31,7 @@ export async function atualizarCampanha(id,dados) {
             'Content-Type': 'application/json',
         },
         body: JSON.stringify(dados),
-    })
+    }, true)
 
     return resposta
 }
@@ -40,7 +39,7 @@ export async function atualizarCampanha(id,dados) {
 export async function deletarCampanha(id) {
     const resposta = await requisicaoApi(`campanha/${id}`, {
         method: 'DELETE'
-    })
+    }, true)
 
     return resposta
 }

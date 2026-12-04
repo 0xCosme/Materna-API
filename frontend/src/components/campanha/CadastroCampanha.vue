@@ -5,7 +5,7 @@ import { cadastrarCampanha, atualizarCampanha } from '@/services/campanhaService
 import { validarDataFinal, validarDataInicio, validarDescrição, validarTiulo } from '@/validations/campanhaValidation';
 import { validarImagem } from '@/validations/imagemValidation';
 
-    const emit = defineEmits(['fechar', 'salva'])
+    const emit = defineEmits(['fechar'])
 
     const props = defineProps({
         campanhaEdicao: {
@@ -54,7 +54,6 @@ import { validarImagem } from '@/validations/imagemValidation';
 
     const erroGeral1 = ref('')
      const erroGeral2 = ref('')
-    const salvando = ref(false)
 
     function  validarFormulario(){
         erros.titulo =      validarTiulo(formulario)
@@ -90,7 +89,6 @@ import { validarImagem } from '@/validations/imagemValidation';
     }, { immediate: true })
 
     async function publicarCampanha() {
-        if (salvando.value) return
         try {
             erroGeral1.value = ''
             erroGeral2.value = ''
@@ -101,10 +99,9 @@ import { validarImagem } from '@/validations/imagemValidation';
                 return
             }
             else{
-                salvando.value = true
-                const foto = arquivoImagem.value
+                const foto = await arquivoImagem.value
                     ? await enviarImagem()
-                    : props.campanhaEdicao?.foto ?? null
+                    : props.campanhaEdicao?.foto
 
                 const hoje = new Date()
                 const dataHoje = [
@@ -120,7 +117,9 @@ import { validarImagem } from '@/validations/imagemValidation';
                     data_inicio: formulario.dataInicio,
                     data_fim: formulario.dataFim,
                     is_ativo: dataHoje >= formulario.dataInicio &&
-                            dataHoje <= formulario.dataFim
+                            dataHoje <= formulario.dataFim,
+                    id_instituicao: props.campanhaEdicao?.id_instituicao ?? 1, // ID temporário para teste
+                    id_funcionario: props.campanhaEdicao?.id_funcionario ?? 1  // ID temporário para teste
                 }
 
                 let resposta
@@ -131,20 +130,21 @@ import { validarImagem } from '@/validations/imagemValidation';
                         dadosCampanha
                     )
 
+                    console.log('Campanha atualizada:', resposta)
+
                 } else {
                     resposta = await cadastrarCampanha(dadosCampanha)
+
+                    console.log('Campanha cadastrada:', resposta)
                 }
 
-                if (!resposta?.status) throw new Error('A API não confirmou o salvamento da campanha.')
-                emit('salva')
+                window.location.reload()
             }    
         } catch (erro) {
             console.error('Erro ao publicar campanha:', erro)
 
             erroGeral1.value = 'Ocorreu um erro ao publicar a campanha.'
-            erroGeral2.value = erro.message || 'Verifique sua conexão e tente novamente.'
-        } finally {
-            salvando.value = false
+            erroGeral2.value = 'Verifique sua conexão e tente novamente.'
         }
     }
 </script>
@@ -301,11 +301,9 @@ import { validarImagem } from '@/validations/imagemValidation';
                     class="w-[87px] h-[36px] px-[16px] py-[8px] bg-[#DE6B72]/10 text-[#374151] text-[14px] rounded-[6px]"
                     @click="emit('fechar')">Cancelar</button>
                     <button
-                    type="button"
-                    :disabled="salvando"
                     @click="publicarCampanha"
-                    class="h-[36px] px-[16px] py-[8px] bg-materna text-white text-[14px] rounded-[6px] disabled:cursor-wait disabled:opacity-60"
-                    >{{ salvando ? 'Salvando...' : props.campanhaEdicao ? 'Salvar alterações' : 'Publicar campanha' }}</button>
+                    class="h-[36px] px-[16px] py-[8px] bg-materna text-white text-[14px] rounded-[6px]"
+                    >{{ props.campanhaEdicao ? 'Salvar alterações' : 'Publicar campanha' }}</button>
                 </div>
             </div>
         </section>

@@ -1,38 +1,36 @@
-import { requisicaoApi } from './api'
-import { buscarInstituicao } from './instituicaoService'
+import { requisicaoApi } from "./api";
 
 export async function listarJornada() {
-    const [resposta, instituicao] = await Promise.all([
-        requisicaoApi('jornada/instituicao/me').catch(error => {
-            if (error.status === 404) return null
-            throw error
-        }),
-        buscarInstituicao()
-    ])
-    const jornadas = resposta?.response?.jornada ?? []
-    const jornadasDaInstituicao = instituicao?.jornadas ?? []
-    const jornadasLista = Array.isArray(jornadas) ? jornadas : [jornadas]
+    const resposta = await requisicaoApi('instituicao/me', {}, true)
 
-    return jornadasLista.map(jornada => ({
-        ...jornada,
-        ...(jornadasDaInstituicao.find(item => Number(item.id) === Number(jornada.id)) ?? {})
-    }))
+    if (!resposta || !resposta.status) {
+        return []
+    }
+
+    const instituicao = resposta.response?.instituicao
+    const instituicoes = Array.isArray(instituicao)
+        ? instituicao
+        : instituicao
+            ? [instituicao]
+            : []
+
+    return instituicoes.flatMap(item =>
+        Array.isArray(item.jornadas) ? item.jornadas : []
+    )
 }
 
 export async function cadastrarJornada(dados) {
-    return requisicaoApi('jornada', {
+    return await requisicaoApi('jornada', {
         method: 'POST',
         body: JSON.stringify(dados)
-    })
+    }, true)
 }
 
 export async function atualizarStatusJornada(id, isAtivo) {
-    return requisicaoApi(`jornada/${id}`, {
+    return await requisicaoApi(`jornada/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ is_ativo: isAtivo })
-    })
-}
-
-export async function removerJornada(id) {
-    return requisicaoApi(`jornada/${id}`, { method: 'DELETE' })
+        body: JSON.stringify({
+            is_ativo: isAtivo
+        })
+    }, true)
 }

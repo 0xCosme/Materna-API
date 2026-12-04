@@ -5,25 +5,18 @@ import { listarCampanha, deletarCampanha } from '@/services/campanhaService';
 import { nextTick, onMounted, ref } from 'vue';
 
 const campanha = ref([])
-const erro = ref('')
-const carregando = ref(false)
+const errou = ref('Não foi possíivel carregar as campanhas, por favor aguarde. (ligue a API)')
 const mostrarCadastroCampanha = ref(false)
 const cadastroRef = ref(null)
 
-async function carregarCampanhas() {
-    carregando.value = true
-    erro.value = ''
+onMounted(async () => {
     try {
         campanha.value = await listarCampanha()
     } catch (error) {
+        console.log(errou)
         console.error(error)
-        erro.value = error.message || 'Não foi possível carregar as campanhas.'
-    } finally {
-        carregando.value = false
     }
-}
-
-onMounted(carregarCampanhas)
+})
 
 const campanhaSelecionada = ref(null)
 
@@ -41,18 +34,15 @@ async function editarCampanha(dadosCampanha) {
 
 async function excluirCampanha(id) {
     try {
-        await deletarCampanha(id)
-        await carregarCampanhas()
+        const resposta = await deletarCampanha(id)
+
+        console.log('Campanha excluída:', resposta)
+
+        campanha.value = await listarCampanha()
+
     } catch (error) {
         console.error('Erro ao excluir campanha:', error)
-        erro.value = error.message || 'Não foi possível excluir a campanha.'
     }
-}
-
-async function campanhaSalva() {
-    mostrarCadastroCampanha.value = false
-    campanhaSelecionada.value = null
-    await carregarCampanhas()
 }
 </script>
 
@@ -83,7 +73,6 @@ async function campanhaSalva() {
                 v-if="mostrarCadastroCampanha"
                 :campanha-edicao="campanhaSelecionada"
                 @fechar="mostrarCadastroCampanha = false"
-                @salva="campanhaSalva"
             />
             </div>
 
@@ -96,9 +85,6 @@ async function campanhaSalva() {
             :campanha="itensCampanha"
             @deletar="excluirCampanha"
             @editar="editarCampanha"/>
-            <p v-if="carregando" class="w-full py-8 text-center text-sm text-slate-500">Carregando campanhas...</p>
-            <p v-else-if="erro" class="w-full rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">{{ erro }}</p>
-            <p v-else-if="!campanha.length && !mostrarCadastroCampanha" class="w-full py-8 text-center text-sm text-slate-500">Nenhuma campanha cadastrada.</p>
         </div>
     </main>
 </template>

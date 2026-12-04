@@ -1,7 +1,6 @@
 <script setup>
 
 import { cadastro } from '@/stores/cadastroInstituicaoStores'
-import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 function formatarCNPJ(valor) {
@@ -16,22 +15,13 @@ function formatarCNPJ(valor) {
 
 
 const router = useRouter()
-const erroCadastro = ref('')
 
 const avancar = () => {
-    erroCadastro.value = ''
-    if (!cadastro.nome.trim() || !/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(cadastro.cnpj)) {
-        erroCadastro.value = 'Informe o nome da instituição e um CNPJ válido.'
-        return
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cadastro.email.trim())) {
-        erroCadastro.value = 'Informe um e-mail institucional válido.'
-        return
-    }
-    if (cadastro.telefone.replace(/\D/g, '').length < 10) {
-        erroCadastro.value = 'Informe um telefone com DDD.'
-        return
-    }
+    console.log('Botão Avançar foi clicado')
+    console.log('CNPJ salvo:', cadastro.cnpj)
+
+    console.log('CNPJ:', cadastro.cnpj)
+    console.log('E-mail:', cadastro.email)
 
     router.push('/cadastro/responsavel')
 }
@@ -40,17 +30,17 @@ const avancar = () => {
 <template>
     <div>
         <!-- Cabeçalho -->
-        <div class="mb-7 w-full text-left px-34">
+        <div class="mb-7 w-full text-left px-5 sm:px-8 lg:px-16 xl:px-28">
 
             <div class="w-full flex items-center justify-between">
 
                 <!-- Etapa -->
                 <div
-                    class="h-8 w-30 rounded-lg flex mt-24"
+                    class="h-8 w-26 rounded-lg flex mt-24"
                     style="background-color:#F5E6E9;"
                 >
                     <span
-                        class="font-bold rounded-full text-xs text-[12px] items-center px-5 mt-2"
+                        class="font-bold rounded-full text-xs text-[12px] items-center px-3 mt-2"
                         style="color: #DE6B72;"
                     >
                         ETAPA 1 DE 4
@@ -74,7 +64,7 @@ const avancar = () => {
         </div>
 
         <!-- Indicador de etapas -->
-        <div class="mb-8 flex w-full max-w-[960px] px-20">
+        <div class="mb-8 flex w-full px-5 sm:px-8 lg:px-16 xl:px-28">
 
             <div
                 v-for="(etapa, index) in [
@@ -118,7 +108,7 @@ const avancar = () => {
         </div>
 
         <!-- Informações -->
-        <div class="items-center px-38 mb-5">
+        <div class="items-center w-full px-5 sm:px-8 lg:px-16 xl:px-28 mb-5">
 
             <h1 class="text-[16px] font-bold text-black">
                 1. Informações Institucionais
@@ -131,7 +121,7 @@ const avancar = () => {
         </div>
 
         <!-- Formulário / Nome -->
-        <div class="w-full min-w-[520px] text-left px-38 mb-3">
+        <div class="w-full min-w-0 text-left px-5 sm:px-8 lg:px-16 xl:px-28 mb-3">
 
             <div class="flex flex-col gap-2 font-semibold">
 
@@ -143,7 +133,7 @@ const avancar = () => {
                 v-model="cadastro.nome"
                     type="text"
                     placeholder="Ex: Banco de Leite Humano Santa Clara"
-                    class="h-[40px] w-160 rounded-md border border-gray-300
+                    class="h-[40px] w-full rounded-md border border-gray-300
                     bg-white px-3 text-[14px] text-gray-700
                     outline-none focus:border-[#D1D5DB]"
                 >
@@ -152,7 +142,7 @@ const avancar = () => {
         </div>
 
         <!-- Formulário / CNPJ -->
-        <div class="w-full space-y-4 text-left px-38 mb-3">
+        <div class="w-full min-w-0 text-left px-5 sm:px-8 lg:px-16 xl:px-28 mb-3">
 
             <div class="flex flex-col gap-2">
 
@@ -166,7 +156,7 @@ const avancar = () => {
                 type="text"
                 maxlength="18"
                 placeholder="00.000.000/0000-00"
-                class="h-[40px] w-160 rounded-md border border-gray-300
+                class="h-[40px] w-full rounded-md border border-gray-300
                 bg-white px-3 text-[14px] text-gray-700
                 outline-none focus:border-[#D1D5DB]"
             >
@@ -176,7 +166,7 @@ const avancar = () => {
         </div>
 
         <!-- Formulário / E-mail -->
-        <div class="w-full space-y-4 text-left px-38 mb-3">
+       <div class="w-full min-w-0 text-left px-5 sm:px-8 lg:px-16 xl:px-28 mb-3">
 
             <div class="flex flex-col gap-2">
 
@@ -188,7 +178,7 @@ const avancar = () => {
                 v-model="cadastro.email"
                     type="text"
                     placeholder="contato@bancodeleite.org.br"
-                    class="h-[40px] w-160 rounded-md border border-gray-300
+                    class="h-[40px] w-full rounded-md border border-gray-300
                     bg-white px-3 text-[14px] text-gray-700
                     outline-none focus:border-[#D1D5DB]"
                 >
@@ -197,7 +187,7 @@ const avancar = () => {
         </div>
 
         <!-- Formulário / Telefone -->
-        <div class="w-full whitespace-nowrap space-y-4 px-38 mb-3">
+        <div class="w-full min-w-0 text-left px-5 sm:px-8 lg:px-16 xl:px-28 mb-3">
 
             <div class="flex flex-col gap-2">
 
@@ -210,7 +200,7 @@ const avancar = () => {
                     type="text"
                     placeholder="(11) 3214-5678"
                     maxlength="14"
-                    class="h-[40px] w-160 rounded-md border border-gray-300
+                    class="h-[40px] w-full rounded-md border border-gray-300
                     bg-white px-3 text-[14px] text-gray-700
                     outline-none focus:border-[#D1D5DB]"
                 >
@@ -218,54 +208,47 @@ const avancar = () => {
             </div>
         </div>
 
-        <!-- Linha divisória -->
-        <p v-if="erroCadastro" class="mx-38 mb-4 text-sm text-red-600" role="alert">
-            {{ erroCadastro }}
-        </p>
-        <div class="w-full px-36 mt-7">
-            <div class="h-px w-160 bg-gray-100 mb-7"></div>
+        <!-- Linha divisória superior -->
+        <div class="mt-8 w-full px-5 sm:px-8 lg:px-28">
+            <div class="mb-5 h-px w-full bg-gray-100"></div>
         </div>
 
         <!-- Botão Avançar -->
-        <div class="text-left px-160 flex-col">
+        <div class="flex w-full justify-end px-5 sm:px-8 lg:px-16 xl:px-28">
 
             <button
                 type="button"
                 @click="avancar"
-                class="relative w-38 h-[48px] rounded-md
-                bg-[#DE6B72] justify-center flex items-center
-                text-sm font-medium text-white hover:opacity-80 transition"
+                class="flex h-[48px] w-32 items-center justify-center
+                gap-1 rounded-md bg-[#DE6B72] text-sm font-medium
+                text-white transition hover:opacity-80"
             >
-
-                <span class="text-white text-[16px]">
-                    Avançar
-                </span>
+                Avançar
 
                 <img
                     src="/src/assets/cadastro/Seta2.svg"
                     alt="Seta"
-                    class="w-4 h-3 object-contain shrink-0"
+                    class="h-3 w-4 object-contain"
                 >
-
             </button>
 
         </div>
 
         <!-- Linha inferior -->
-        <div class="w-full px-36 mt-7">
-            <div class="h-px w-160 bg-gray-100 mb-3"></div>
+        <div class="mt-6 w-full px-5 sm:px-8 lg:px-28">
+            <div class="h-px w-full bg-gray-100"></div>
         </div>
 
         <!-- Login -->
-        <div class="w-full flex justify-center gap-1 mt-4">
+        <div class="mt-5 mb-4 flex w-full justify-center gap-1">
 
-            <p class="whitespace-nowrap text-xs text-black/60 text-[14px]">
+            <p class="text-xs text-black/60 sm:text-sm">
                 Já possui uma conta institucional?
             </p>
 
             <a
                 href="#"
-                class="text-[15px] text-[#DE6B72] font-semibold hover:underline"
+                class="text-sm font-semibold text-[#DE6B72] hover:underline"
             >
                 Entrar
             </a>
