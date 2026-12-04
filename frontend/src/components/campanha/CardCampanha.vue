@@ -65,9 +65,9 @@ const emit = defineEmits(['editar','deletar'])
             <footer class="flex justify-between ">
                 <button
                 @click="emit('editar',props.campanha)"
-                    class="p-2 flex items-center justify-center gap-2 w-[87px] h-[36px] rounded-lg bg-materna text-white text-[14px] font-medium hover:bg-pink-50 hover:text-slate-600 transition-colors">
+                    class="group p-2 flex items-center justify-center gap-2 w-[87px] h-[36px] rounded-lg bg-materna text-white text-[14px] font-medium hover:bg-pink-50 hover:text-slate-600 transition-colors">
                     <img
-                        class="w-[20px] h-[20px] transition-all group-hover:brightness-0 group-hover:opacity-60"
+                        class="w-[20px] h-[20px] brightness-0 invert transition-all group-hover:brightness-0 group-hover:invert-0 group-hover:opacity-60"
                         src="@/assets/campanha/lapis.svg"
                         alt="">
                     Editar
